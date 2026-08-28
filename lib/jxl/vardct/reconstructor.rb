@@ -9,14 +9,14 @@ module JXL
       module_function
 
       def reconstruct(frame, global, lf_group, pass_group, quant_biases: QUANT_BIASES)
-        width = Num.ceil_div(frame.width, 8) * 8
-        height = Num.ceil_div(frame.height, 8) * 8
+        width = Num.ceil_div(frame.encoded_width, 8) * 8
+        height = Num.ceil_div(frame.encoded_height, 8) * 8
         output = Array.new(3) { Plane.new(width, height) }
         pass_group.blocks.each do |block|
           pixels = reconstruct_block(frame, global, lf_group, block, quant_biases)
           pixels.each_with_index { |channel, c| blit!(channel, output[c], block.x * 8, block.y * 8) }
         end
-        output.map { crop(_1, frame.width, frame.height) }
+        output.map { crop(_1, frame.encoded_width, frame.encoded_height) }
       end
 
       def reconstruct_block(frame, global, lf_group, block, quant_biases)

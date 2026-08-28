@@ -9,7 +9,7 @@ module JXL
       def self.read(reader, frame, lf_global, lf_groups)
         raise UnsupportedFeatureError, "custom VarDCT quantization matrices" unless Bit::Field.read_bool(reader)
 
-        group_count = Num.ceil_div(frame.width, 256) * Num.ceil_div(frame.height, 256)
+        group_count = Num.ceil_div(frame.encoded_width, 256) * Num.ceil_div(frame.encoded_height, 256)
         histogram_count = 1 + reader.read((group_count - 1).bit_length)
         used = lf_groups.flat_map(&:used_strategies).uniq
         passes = Array.new(frame.passes.count) do

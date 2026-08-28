@@ -13,8 +13,10 @@ module JXL
         global, lf, pass = parsed.sections.one? ? read_single_section(parsed) : read_grouped_sections(parsed)
         channels = Reconstructor.reconstruct(parsed.frame_header, global, lf, pass,
                                              quant_biases: parsed.transform_data.opsin.quant_biases)
+        channels.concat(normalize_extra_channels(global.extra_channels, parsed.basic_info.metadata))
         channels = Filter::Gaborish.apply(channels, parsed.frame_header.loop_filter)
         channels = Filter::EPF.apply(channels, parsed.frame_header.loop_filter, global, lf)
+        channels = Features::Upsampling.apply(channels, parsed.frame_header, parsed.transform_data)
         channels = convert_colour(channels, parsed)
         Image.new(width: parsed.frame_header.width, height: parsed.frame_header.height,
                   channels:, metadata: parsed.basic_info.metadata)
@@ -23,7 +25,7 @@ module JXL
       def read_single_section(parsed)
         frame = parsed.frame_header
         reader = Bit::Reader.new(parsed.sections.first)
-        global = LFGlobal.read(reader, frame)
+        global = LFGlobal.read(reader, frame, parsed.basic_info.metadata)
         lf = LFGroup.read(reader, frame, parsed.basic_info.metadata, global)
         hf = HFGlobal.read(reader, frame, global, [lf])
         [global, lf, PassGroup.read(reader, frame, global, lf, hf)]
@@ -35,10 +37,10 @@ module JXL
         dc_groups = dc_group_count(frame)
         raise UnsupportedFeatureError, "multiple VarDCT DC groups" unless dc_groups == 1
 
-        global = LFGlobal.read(section_reader(parsed, 0), frame)
+        global = LFGlobal.read(section_reader(parsed, 0), frame, parsed.basic_info.metadata)
         lf = LFGroup.read(section_reader(parsed, 1), frame, parsed.basic_info.metadata, global)
         hf = HFGlobal.read(section_reader(parsed, 2), frame, global, [lf])
-        count = Num.ceil_div(frame.width, 256) * Num.ceil_div(frame.height, 256)
+        count = Num.ceil_div(frame.encoded_width, 256) * Num.ceil_div(frame.encoded_height, 256)
         blocks = count.times.flat_map do |group|
           reader = section_reader(parsed, 3 + group)
           PassGroup.read(reader, frame, global, lf, hf, group_index: group).blocks
@@ -48,7 +50,8 @@ module JXL
       private_class_method :read_grouped_sections
 
       def dc_group_count(frame)
-        Num.ceil_div(Num.ceil_div(frame.width, 8), 256) * Num.ceil_div(Num.ceil_div(frame.height, 8), 256)
+        Num.ceil_div(Num.ceil_div(frame.encoded_width, 8), 256) *
+          Num.ceil_div(Num.ceil_div(frame.encoded_height, 8), 256)
       end
       private_class_method :dc_group_count
 
@@ -66,6 +69,25 @@ module JXL
         Color::Transfer.from_linear!(linear, encoding.transfer_function, gamma: encoding.gamma)
       end
       private_class_method :convert_colour
+
+      def normalize_extra_channels(channels, metadata)
+        channels.each_with_index.map do |plane, index|
+          depth = metadata.extra_channels[index].bit_depth
+          unless depth.floating_point
+            scale = 1.0 / ((1 << depth.bits_per_sample) - 1)
+            next Plane.new(plane.width, plane.height).tap { _1.data.replace(plane.data.map { |value| value * scale }) }
+          end
+
+          unless depth.bits_per_sample == 32 && depth.exponent_bits == 8
+            raise UnsupportedFeatureError, "non-binary32 extra channel"
+          end
+
+          Plane.new(plane.width, plane.height).tap do |output|
+            output.data.replace(plane.data.map { [Num.u32(_1)].pack("L<").unpack1("e") })
+          end
+        end
+      end
+      private_class_method :normalize_extra_channels
     end
   end
 end

@@ -32,9 +32,9 @@ module JXL
       end
 
       def self.decode_blocks(decoder, frame, context_map, lf_group, orders, context_offset, shift, group_index)
-        frame_width = Num.ceil_div(frame.width, 8)
-        frame_height = Num.ceil_div(frame.height, 8)
-        groups_x = Num.ceil_div(frame.width, 256)
+        frame_width = Num.ceil_div(frame.encoded_width, 8)
+        frame_height = Num.ceil_div(frame.encoded_height, 8)
+        groups_x = Num.ceil_div(frame.encoded_width, 256)
         x0 = (group_index % groups_x) * 32
         y0 = (group_index / groups_x) * 32
         width = [32, frame_width - x0].min

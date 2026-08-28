@@ -5,8 +5,8 @@ module JXL
     LFGroup = Data.define(:dc, :quant_dc, :strategies, :strategy_first, :quant_field, :sharpness,
                           :ytox_map, :ytob_map, :used_strategies) do
       def self.read(reader, frame, metadata, global)
-        width = Num.ceil_div(frame.width, 8)
-        height = Num.ceil_div(frame.height, 8)
+        width = Num.ceil_div(frame.encoded_width, 8)
+        height = Num.ceil_div(frame.encoded_height, 8)
         extra_precision = reader.read(2)
         dc_result = Modular::Stream.decode(reader, Array.new(3) { [width, height] },
                                            state: global.modular_state, stream_id: 1, metadata:)

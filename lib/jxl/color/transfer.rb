@@ -6,7 +6,7 @@ module JXL
       module_function
 
       def from_linear!(channels, function, gamma: nil)
-        channels.each { |plane| plane.data.map! { encode(_1, function, gamma:) } }
+        channels.first(3).each { |plane| plane.data.map! { encode(_1, function, gamma:) } }
         channels
       end
 

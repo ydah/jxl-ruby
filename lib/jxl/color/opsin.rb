@@ -21,7 +21,7 @@ module JXL
             output[channel].data[index] = matrix[offset, 3].each_with_index.sum { |value, c| value * mixed[c] }
           end
         end
-        output
+        output + channels.drop(3)
       end
     end
   end

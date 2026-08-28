@@ -89,6 +89,7 @@ module JXL
 
         histogram = context_map.fetch(context)
         token = read_symbol(histogram)
+        Trace.token(histogram, token)
         if @lz77.enabled && token >= @lz77.min_symbol
           start_copy(token)
           return copy_symbol(context)

@@ -17,6 +17,9 @@ module JXL
                               :passes, :dc_level, :origin_x, :origin_y, :width, :height, :blend,
                               :extra_channel_blends, :duration, :timecode, :last, :save_as_reference,
                               :save_before_colour_transform, :name, :loop_filter) do
+      def encoded_width = Num.ceil_div(width, upsampling)
+      def encoded_height = Num.ceil_div(height, upsampling)
+
       def self.read(reader, metadata:, image_width:, image_height:)
         return defaults(metadata, image_width, image_height) if Bit::Field.read_bool(reader)
 
