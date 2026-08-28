@@ -40,6 +40,7 @@ require_relative "jxl/vardct/reconstructor"
 require_relative "jxl/color/opsin"
 require_relative "jxl/color/transfer"
 require_relative "jxl/color/ycbcr"
+require_relative "jxl/color/icc_profile"
 require_relative "jxl/filter/gaborish"
 require_relative "jxl/filter/epf"
 require_relative "jxl/features/upsampling"
@@ -97,7 +98,8 @@ module JXL
       end
     end
     output ||= raise(CorruptError, "codestream has no display frame")
-    output.with(frames: displayed.freeze, icc_profile: frames.first.icc_profile)
+    profile = frames.first.icc_profile || Color::ICCProfile.create(frames.first.basic_info.metadata.colour_encoding)
+    output.with(frames: displayed.freeze, icc_profile: profile)
   end
 
   def convert_modular_colour(image, parsed)
