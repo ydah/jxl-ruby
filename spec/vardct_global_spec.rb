@@ -11,6 +11,13 @@ RSpec.describe "VarDCT global fields" do
     expect(JXL::VarDCT::Dequant.read_dc(reader([1])).dc).to eq([1.0 / 4096, 1.0 / 512, 1.0 / 256])
   end
 
+  it "loads all normative default AC matrices" do
+    dequant = JXL::VarDCT::Dequant.new
+    expect(JXL::VarDCT::Dequant.default_tables.length).to eq(394_752)
+    expect(dequant.matrix(JXL::VarDCT::AcStrategy[0], 0).first).to be_within(1e-12).of(0.00031746033346280456)
+    expect(dequant.matrix(JXL::VarDCT::AcStrategy[26], 2).last).to be_within(1e-12).of(0.004526852630078793)
+  end
+
   it "derives global and DC quantization scales" do
     quantizer = JXL::VarDCT::Quantizer.new(global_scale: 8192, quant_dc: 16)
     expect(quantizer.scale).to eq(0.125)
