@@ -17,8 +17,8 @@ module JXL
                               :passes, :dc_level, :origin_x, :origin_y, :width, :height, :blend,
                               :extra_channel_blends, :duration, :timecode, :last, :save_as_reference,
                               :save_before_colour_transform, :name, :loop_filter) do
-      def encoded_width = Num.ceil_div(width, upsampling)
-      def encoded_height = Num.ceil_div(height, upsampling)
+      def encoded_width = Num.ceil_div(width, upsampling << (3 * dc_level))
+      def encoded_height = Num.ceil_div(height, upsampling << (3 * dc_level))
 
       def self.read(reader, metadata:, image_width:, image_height:)
         return defaults(metadata, image_width, image_height) if Bit::Field.read_bool(reader)
@@ -41,9 +41,9 @@ module JXL
                            else
                              (Bit::Field.read_bool(reader) ? :ycbcr : :none)
                            end
-        reader.read(6) if colour_transform == :ycbcr && flags.nobits?(8)
-        upsampling = flags.nobits?(8) ? Bit::Field.u32(reader, *FRAME_UPSAMPLING_DISTRIBUTION) : 1
-        extra_upsampling = flags.nobits?(8) ? read_extra_upsampling(reader, metadata, upsampling) : []
+        reader.read(6) if colour_transform == :ycbcr && flags.nobits?(32)
+        upsampling = flags.nobits?(32) ? Bit::Field.u32(reader, *FRAME_UPSAMPLING_DISTRIBUTION) : 1
+        extra_upsampling = flags.nobits?(32) ? read_extra_upsampling(reader, metadata, upsampling) : []
         group_shift = encoding == :modular ? reader.read(2) : 1
         x_qm = encoding == :vardct && colour_transform == :xyb ? reader.read(3) : 2
         b_qm = encoding == :vardct && colour_transform == :xyb ? reader.read(3) : 2

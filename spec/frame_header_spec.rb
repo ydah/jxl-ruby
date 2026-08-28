@@ -23,4 +23,15 @@ RSpec.describe JXL::Codestream::Reader do
     expect(frames.last.frame_header.last).to be(true)
     expect(frames.map { _1.frame_header.type }).to include(2)
   end
+
+  it "uses reduced dimensions for progressive DC frames" do
+    path = "/private/tmp/jxl-conformance/testcases/progressive/input.jxl"
+    skip "conformance corpus is unavailable" unless File.file?(path)
+
+    frames = described_class.new(File.binread(path), max_pixels: 1_000_000_000).read_all_headers
+
+    expect(frames.map { [_1.frame_header.type, _1.frame_header.dc_level] }).to include([1, 1])
+    dc = frames.find { _1.frame_header.type == 1 }.frame_header
+    expect([dc.encoded_width, dc.encoded_height]).to eq([508, 338])
+  end
 end

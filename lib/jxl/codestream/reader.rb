@@ -53,8 +53,8 @@ module JXL
 
       def toc_entries(frame)
         group_dim = 128 << frame.group_size_shift
-        width = Num.ceil_div(frame.width, frame.upsampling)
-        height = Num.ceil_div(frame.height, frame.upsampling)
+        width = frame.encoded_width
+        height = frame.encoded_height
         groups = Num.ceil_div(width, group_dim) * Num.ceil_div(height, group_dim)
         dc_groups = Num.ceil_div(Num.ceil_div(width, 8), group_dim) * Num.ceil_div(Num.ceil_div(height, 8), group_dim)
         return 1 if groups == 1 && frame.passes.count.eql?(1)
