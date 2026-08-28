@@ -1,0 +1,30 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require "jxl"
+
+options = { frame: nil, max_pixels: 100_000_000 }
+OptionParser.new do |parser|
+  parser.banner = "usage: djxl INPUT OUTPUT [options]"
+  parser.on("--frame N", Integer) { options[:frame] = _1 }
+  parser.on("--max-pixels N", Integer) { options[:max_pixels] = _1 }
+end.parse!
+abort "usage: djxl INPUT OUTPUT [options]" unless ARGV.length == 2
+
+input, output = ARGV
+image = JXL.decode(File.binread(input), max_pixels: options[:max_pixels])
+if options[:frame]
+  frame = image.frames.fetch(options[:frame])
+  image = image.with(channels: frame.planes, frames: [frame])
+end
+
+case File.extname(output).downcase
+when ".ppm", ".pgm" then File.binwrite(output, JXL::IO::PPM.dump(image))
+when ".pam" then File.binwrite(output, JXL::IO::PAM.dump(image))
+when ".pfm" then File.binwrite(output, JXL::IO::PFM.dump(image))
+when ".png" then File.binwrite(output, JXL::IO::PNG.dump(image))
+when ".npy"
+  JXL::IO::NPY.dump(output, [image.height, image.width, 4], image.to_float.unpack("e*"))
+else abort "unsupported output extension: #{File.extname(output)}"
+end
