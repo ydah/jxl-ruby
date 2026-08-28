@@ -68,15 +68,20 @@ module JXL
   def decode(data, apply_orientation: true, render_spot_colors: true, **) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity
     frames = Codestream::Reader.new(data, **).read_all_headers
     references = Array.new(4)
+    dc_frames = Array.new(4)
     output = nil
     displayed = []
     frames.each do |parsed|
       frame = parsed.frame_header
       raw = if frame.encoding == :vardct
-              VarDCT::Decoder.decode(parsed, references:)
+              VarDCT::Decoder.decode(parsed, references:, dc_frames:)
             else
               Modular::Decoder.decode_parsed(parsed, render: true, references:)
             end
+      if frame.type == 1
+        dc_frames[frame.dc_level - 1] = raw
+        next
+      end
       image = frame.encoding == :modular ? convert_modular_colour(raw, parsed) : raw
       if frame.type == 2
         references[frame.save_as_reference] = frame.save_before_colour_transform ? raw : image

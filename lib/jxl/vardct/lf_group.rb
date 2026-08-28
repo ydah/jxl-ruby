@@ -4,22 +4,51 @@ module JXL
   module VarDCT
     LFGroup = Data.define(:dc, :quant_dc, :strategies, :strategy_first, :quant_field, :sharpness,
                           :ytox_map, :ytob_map, :used_strategies, :x, :y) do
-      def self.read(reader, frame, metadata, global, group_index: 0, group_count: 1)
+      def self.read(reader, frame, metadata, global, group_index: 0, group_count: 1, dc_frame: nil)
         groups_x = Num.ceil_div(frame.blocks_width, 256)
         x = (group_index % groups_x) * 256
         y = (group_index / groups_x) * 256
         width = [256, frame.blocks_width - x].min
         height = [256, frame.blocks_height - y].min
-        extra_precision = reader.read(2)
-        shifts = [frame.chroma_subsampling[1], frame.chroma_subsampling[0], frame.chroma_subsampling[2]]
-        shapes = shifts.map { |hshift, vshift| [width >> hshift, height >> vshift] }
-        dc_result = Modular::Stream.decode(reader, shapes,
-                                           state: global.modular_state, stream_id: 1 + group_index, metadata:)
-        dc, quant_dc = dequantize_dc(dc_result.channels, global, extra_precision, frame)
+        dc, quant_dc = if frame.flags.anybits?(32)
+                         dc_from_frame(dc_frame, frame, width, height, x, y)
+                       else
+                         read_dc(reader, frame, metadata, global, group_index, width, height)
+                       end
         stream_id = 1 + (2 * group_count) + group_index
         metadata_result = read_metadata(reader, width, height, metadata, global.modular_state, stream_id)
         build(dc, quant_dc, metadata_result.channels, width, height, x, y)
       end
+
+      def self.read_dc(reader, frame, metadata, global, group_index, width, height)
+        extra_precision = reader.read(2)
+        shifts = [frame.chroma_subsampling[1], frame.chroma_subsampling[0], frame.chroma_subsampling[2]]
+        shapes = shifts.map { |hshift, vshift| [width >> hshift, height >> vshift] }
+        result = Modular::Stream.decode(reader, shapes,
+                                        state: global.modular_state, stream_id: 1 + group_index, metadata:)
+        dequantize_dc(result.channels, global, extra_precision, frame)
+      end
+      private_class_method :read_dc
+
+      def self.dc_from_frame(image, frame, width, height, x, y)
+        raise CorruptError, "missing progressive DC frame" unless image
+
+        channels = image.channels.first(3)
+        raise CorruptError, "invalid progressive DC frame" unless channels.length == 3
+
+        dc = frame.chroma_subsampling.map.with_index do |(hshift, vshift), channel|
+          source = channels.fetch(channel)
+          plane = Plane.new(width >> hshift, height >> vshift)
+          plane.height.times do |row|
+            source_x = x >> hshift
+            source_y = (y >> vshift) + row
+            plane.data[row * plane.width, plane.width] = source.data[(source_y * source.width) + source_x, plane.width]
+          end
+          plane
+        end
+        [dc, Plane.new(width, height)]
+      end
+      private_class_method :dc_from_frame
 
       def self.dequantize_dc(channels, global, extra_precision, frame)
         steps = global.quantizer.dc_steps(global.dequant).map { _1 / (1 << extra_precision) }
@@ -129,6 +158,41 @@ module JXL
         end
         new(dc:, quant_dc:, strategies:, strategy_first:, quant_field:, sharpness:, ytox_map:, ytob_map:,
             used_strategies: groups.flat_map(&:used_strategies).uniq.sort.freeze, x: 0, y: 0)
+      end
+
+      def self.smooth!(group, dc_factors)
+        width = group.dc.first.width
+        height = group.dc.first.height
+        return group if width <= 2 || height <= 2
+
+        w1 = 0.20345139757231578
+        w2 = 0.0334829185968739
+        w0 = 1.0 - (4.0 * (w1 + w2))
+        output = group.dc.map do |source|
+          Plane.new(width, height).tap { |target| target.data.replace(source.data) }
+        end
+        1.upto(height - 2) do |y|
+          1.upto(width - 2) do |x|
+            centres = group.dc.map { _1[x, y] }
+            smoothed = group.dc.map do |plane|
+              corners = plane[x - 1, y - 1] + plane[x + 1, y - 1] +
+                        plane[x - 1, y + 1] + plane[x + 1, y + 1]
+              sides = plane[x - 1, y] + plane[x + 1, y] + plane[x, y - 1] + plane[x, y + 1]
+              (w2 * corners) + (w1 * sides) + (w0 * plane[x, y])
+            end
+            gap = 3.times.reduce(0.5) do |value, channel|
+              [value, ((centres[channel] - smoothed[channel]) /
+                                                             dc_factors[channel]).abs].max
+            end
+            factor = [0.0, 3.0 - (4.0 * gap)].max
+            3.times do |channel|
+              output[channel][x, y] = centres[channel] +
+                                      ((smoothed[channel] - centres[channel]) * factor)
+            end
+          end
+        end
+        group.dc.each_index { |channel| group.dc[channel].data.replace(output[channel].data) }
+        group
       end
 
       def self.blit_plane!(source, target, x, y)

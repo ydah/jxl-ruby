@@ -17,6 +17,26 @@ module JXL
     ].freeze
     QuantizedBlock = Data.define(:x, :y, :strategy, :coefficients)
     PassGroup = Data.define(:blocks) do
+      def self.merge(groups)
+        return groups.first if groups.one?
+
+        blocks = groups.first.blocks.each_index.map do |index|
+          pass_blocks = groups.map { _1.blocks.fetch(index) }
+          first = pass_blocks.first
+          unless pass_blocks.all? { _1.x == first.x && _1.y == first.y && _1.strategy == first.strategy }
+            raise CorruptError, "progressive AC blocks differ between passes"
+          end
+
+          coefficients = 3.times.map do |channel|
+            first.coefficients[channel].each_index.map do |coefficient|
+              pass_blocks.sum { _1.coefficients[channel][coefficient] }
+            end
+          end
+          QuantizedBlock.new(x: first.x, y: first.y, strategy: first.strategy, coefficients:)
+        end
+        new(blocks:)
+      end
+
       def self.read(reader, frame, lf_global, lf_group, hf_global, pass_index: 0, group_index: 0)
         pass = hf_global.passes.fetch(pass_index)
         selector_bits = (hf_global.histogram_count - 1).bit_length

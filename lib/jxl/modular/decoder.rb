@@ -23,13 +23,15 @@ module JXL
         dequant = VarDCT::Dequant.read_dc(reader)
         raise UnsupportedFeatureError, "frame without a global MA tree" unless Bit::Field.read_bool(reader)
 
-        tree = MATree.read(reader, max_nodes: [1024 + (frame.width * frame.height / 4), 1 << 22].min)
+        frame_width = frame.encoded_width
+        frame_height = frame.encoded_height
+        tree = MATree.read(reader, max_nodes: [1024 + (frame_width * frame_height / 4), 1 << 22].min)
         entropy = Entropy::Decoder.read(reader, tree.leaf_count, defer_state: true)
         header = GroupHeader.read(reader)
         raise CorruptError, "missing global MA tree" unless header.use_global_tree
 
         count = colour_channels(metadata, frame) + metadata.extra_channels.length
-        shapes, = TransformOps.encoded_shapes(frame.width, frame.height, count, header.transforms)
+        shapes, = TransformOps.encoded_shapes(frame_width, frame_height, count, header.transforms)
         entropy.start(distance_multiplier: shapes.map(&:first).max)
         channels = decode_channels(entropy, tree, header.weighted, shapes, 0)
         entropy.final_state!
@@ -37,7 +39,7 @@ module JXL
           inverse_transform!(channels, transform, header.weighted, metadata)
         end
         convert_float!(channels, metadata.bit_depth)
-        image = Image.new(width: frame.width, height: frame.height, channels:, metadata:)
+        image = Image.new(width: frame_width, height: frame_height, channels:, metadata:)
         image = render_image(image, frame, dequant) if render
         Features::Patches.apply(image.channels, patches, references, metadata)
         image
@@ -45,25 +47,27 @@ module JXL
 
       def decode_grouped(parsed, metadata, render: false, references: [])
         frame = parsed.frame_header
+        frame_width = frame.encoded_width
+        frame_height = frame.encoded_height
         group_dim = 128 << frame.group_size_shift
-        groups_x = Num.ceil_div(frame.width, group_dim)
-        groups_y = Num.ceil_div(frame.height, group_dim)
-        dc_groups = Num.ceil_div(Num.ceil_div(frame.width, 8), group_dim) *
-                    Num.ceil_div(Num.ceil_div(frame.height, 8), group_dim)
+        groups_x = Num.ceil_div(frame_width, group_dim)
+        groups_y = Num.ceil_div(frame_height, group_dim)
+        dc_groups = Num.ceil_div(Num.ceil_div(frame_width, 8), group_dim) *
+                    Num.ceil_div(Num.ceil_div(frame_height, 8), group_dim)
 
         global_reader = Bit::Reader.new(parsed.sections.first)
         patches = read_patches(global_reader, frame, metadata, references)
         dequant = VarDCT::Dequant.read_dc(global_reader)
         raise UnsupportedFeatureError, "frame without a global MA tree" unless Bit::Field.read_bool(global_reader)
 
-        tree = MATree.read(global_reader, max_nodes: [1024 + (frame.width * frame.height / 4), 1 << 22].min)
+        tree = MATree.read(global_reader, max_nodes: [1024 + (frame_width * frame_height / 4), 1 << 22].min)
         entropy = Entropy::Decoder.read(global_reader, tree.leaf_count, defer_state: true)
         global_header = GroupHeader.read(global_reader)
         raise CorruptError, "missing global MA tree" unless global_header.use_global_tree
 
         count = colour_channels(metadata, frame) + metadata.extra_channels.length
         shapes, meta_channels, shifts =
-          TransformOps.encoded_shapes(frame.width, frame.height, count, global_header.transforms)
+          TransformOps.encoded_shapes(frame_width, frame_height, count, global_header.transforms)
         channels = shapes.map { |width, height| Plane.new(width, height) }
         first_group_channel = shapes.each_index.find do |channel|
           channel >= meta_channels && shapes[channel].any? { _1 > group_dim }
@@ -79,7 +83,7 @@ module JXL
           entropy.final_state!
         end
 
-        dc_width = Num.ceil_div(Num.ceil_div(frame.width, 8), group_dim)
+        dc_width = Num.ceil_div(Num.ceil_div(frame_width, 8), group_dim)
         dc_group_dim = group_dim * 8
         dc_groups.times do |group|
           x = (group % dc_width) * dc_group_dim
@@ -111,7 +115,7 @@ module JXL
           inverse_transform!(channels, transform, global_header.weighted, metadata)
         end
         convert_float!(channels, metadata.bit_depth)
-        image = Image.new(width: frame.width, height: frame.height, channels:, metadata:)
+        image = Image.new(width: frame_width, height: frame_height, channels:, metadata:)
         image = render_image(image, frame, dequant) if render
         Features::Patches.apply(image.channels, patches, references, metadata)
         image

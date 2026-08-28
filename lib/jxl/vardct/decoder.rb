@@ -5,16 +5,16 @@ module JXL
     module Decoder
       module_function
 
-      def decode(parsed, references: [])
-        unless parsed.frame_header.passes.count.eql?(1)
-          raise UnsupportedFeatureError, "multi-pass VarDCT frame decoding"
-        end
-
+      def decode(parsed, references: [], dc_frames: [])
         global, lf, pass = if parsed.sections.one?
-                             read_single_section(parsed, references)
+                             read_single_section(parsed, references, dc_frames)
                            else
-                             read_grouped_sections(parsed, references)
+                             read_grouped_sections(parsed, references, dc_frames)
                            end
+        frame = parsed.frame_header
+        if frame.flags.nobits?(128 | 32) && frame.max_hshift.zero? && frame.max_vshift.zero?
+          LFGroup.smooth!(lf, global.quantizer.dc_steps(global.dequant))
+        end
         channels = Reconstructor.reconstruct(parsed.frame_header, global, lf, pass,
                                              quant_biases: parsed.transform_data.opsin.quant_biases)
         channels.concat(normalize_extra_channels(global.extra_channels, parsed.basic_info.metadata))
@@ -33,31 +33,35 @@ module JXL
                   channels:, metadata: parsed.basic_info.metadata)
       end
 
-      def read_single_section(parsed, references)
+      def read_single_section(parsed, references, dc_frames)
         frame = parsed.frame_header
         reader = Bit::Reader.new(parsed.sections.first)
         global = LFGlobal.read(reader, frame, parsed.basic_info.metadata, references:)
-        lf = LFGroup.read(reader, frame, parsed.basic_info.metadata, global)
+        lf = LFGroup.read(reader, frame, parsed.basic_info.metadata, global, dc_frame: dc_frames[frame.dc_level])
         hf = HFGlobal.read(reader, frame, global, [lf], metadata: parsed.basic_info.metadata)
-        [global, lf, PassGroup.read(reader, frame, global, lf, hf)]
+        passes = frame.passes.count.times.map { |pass| PassGroup.read(reader, frame, global, lf, hf, pass_index: pass) }
+        [global, lf, PassGroup.merge(passes)]
       end
       private_class_method :read_single_section
 
-      def read_grouped_sections(parsed, references)
+      def read_grouped_sections(parsed, references, dc_frames)
         frame = parsed.frame_header
         dc_groups = dc_group_count(frame)
         global = LFGlobal.read(section_reader(parsed, 0), frame, parsed.basic_info.metadata, references:)
         lf_groups = Array.new(dc_groups) do |group|
           LFGroup.read(section_reader(parsed, 1 + group), frame, parsed.basic_info.metadata, global,
-                       group_index: group, group_count: dc_groups)
+                       group_index: group, group_count: dc_groups, dc_frame: dc_frames[frame.dc_level])
         end
         lf = LFGroup.merge(lf_groups, frame)
         hf = HFGlobal.read(section_reader(parsed, 1 + dc_groups), frame, global, lf_groups,
                            metadata: parsed.basic_info.metadata)
         count = Num.ceil_div(frame.encoded_width, 256) * Num.ceil_div(frame.encoded_height, 256)
         blocks = count.times.flat_map do |group|
-          reader = section_reader(parsed, 2 + dc_groups + group)
-          PassGroup.read(reader, frame, global, lf, hf, group_index: group).blocks
+          passes = frame.passes.count.times.map do |pass|
+            reader = section_reader(parsed, 2 + dc_groups + (pass * count) + group)
+            PassGroup.read(reader, frame, global, lf, hf, pass_index: pass, group_index: group)
+          end
+          PassGroup.merge(passes).blocks
         end
         [global, lf, PassGroup.new(blocks:)]
       end

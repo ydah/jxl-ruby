@@ -41,4 +41,15 @@ RSpec.describe JXL::Modular::Decoder do
     expected = [0.0003200000210199505, 0.004000000189989805, -0.008000016212463379]
     expect(image.channels.map { |plane| plane[250, 250] }).to eq(expected)
   end
+
+  it "decodes a progressive DC frame at its reduced dimensions" do
+    path = "/private/tmp/jxl-conformance/testcases/progressive/input.jxl"
+    skip "conformance corpus is unavailable" unless File.file?(path)
+
+    frames = JXL::Codestream::Reader.new(File.binread(path), max_pixels: 100_000_000).read_all_headers
+    image = described_class.decode_parsed(frames.find { _1.frame_header.type == 1 }, render: true)
+
+    expect([image.width, image.height]).to eq([508, 338])
+    expect(image.channels.map { [_1.width, _1.height] }).to eq(Array.new(3) { [508, 338] })
+  end
 end

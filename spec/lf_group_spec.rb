@@ -31,4 +31,18 @@ RSpec.describe JXL::VarDCT::LFGroup do
     expect(merged.quant_field.data).to eq([3, 3, 7, 7])
     expect(merged.dc.first.data).to eq([3, 3, 7, 7])
   end
+
+  it "adaptively smooths small DC discontinuities" do
+    plane = JXL::Plane.new(3, 3)
+    plane[1, 1] = 0.1
+    group = described_class.new(dc: Array.new(3) { JXL::Plane.new(3, 3).tap { _1[1, 1] = 0.1 } },
+                                quant_dc: plane, strategies: [], strategy_first: [], quant_field: plane,
+                                sharpness: plane, ytox_map: plane, ytob_map: plane,
+                                used_strategies: [], x: 0, y: 0)
+
+    described_class.smooth!(group, [1.0, 1.0, 1.0])
+
+    expect(group.dc.map { _1[1, 1] }).to all(be_within(1e-12).of(0.005_226_273_532_324_18))
+    expect(group.dc.map { _1[0, 0] }).to eq([0, 0, 0])
+  end
 end
