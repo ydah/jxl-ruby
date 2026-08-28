@@ -23,7 +23,10 @@ module JXL
       def encoded_shapes(width, height, count, transforms)
         shapes = Array.new(count) { [width, height] }
         shifts = Array.new(count) { [0, 0] }
-        meta = 0
+        encoded_shapes_for(shapes, transforms, shifts:)
+      end
+
+      def encoded_shapes_for(shapes, transforms, shifts: Array.new(shapes.length) { [0, 0] }, meta: 0)
         transforms.each do |transform|
           case transform.id
           when 0 then validate_range!(shapes, transform.begin_channel, 3)

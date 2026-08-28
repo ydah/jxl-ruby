@@ -109,6 +109,19 @@ module JXL
       end
       private_class_method :decode_grouped
 
+      def inverse_transforms!(channels, header, metadata)
+        header.transforms.reverse_each do |transform|
+          inverse_transform!(channels, transform, header.weighted, metadata)
+        end
+        channels
+      end
+
+      def decode_channels(entropy, tree, weighted, shapes, stream_id)
+        shapes.each_with_index.map do |(width, height), channel|
+          decode_channel(entropy, tree, weighted, width, height, channel, stream_id)
+        end
+      end
+
       def section_shape(shape, shifts, channel, x, y, size)
         hshift, vshift = shifts
         target_x = x >> hshift
