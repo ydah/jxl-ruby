@@ -62,6 +62,8 @@ module JXL
         end.join("\n")
       end
 
+      def weighted? = nodes.any? { _1.property == 15 || _1.predictor == 6 }
+
       def self.read_leaf(decoder, context)
         predictor = decoder.read_uint(2)
         raise CorruptError, "invalid modular predictor" unless predictor.between?(0, 13)

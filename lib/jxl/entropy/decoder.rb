@@ -74,6 +74,10 @@ module JXL
         self
       end
 
+      def fork(reader, distance_multiplier:)
+        self.class.new(reader, @context_map, @configs, @codes, @prefix, @lz77, distance_multiplier, false)
+      end
+
       def read_uint(context) # rubocop:disable Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
         raise InternalError, "entropy decoder has not started" unless @started
 

@@ -5,7 +5,7 @@ module JXL
     module Predictor
       module_function
 
-      def properties(plane, x, y, channel:, group: 0, previous_gradient: 0)
+      def properties(plane, x, y, channel:, group: 0, previous_gradient: 0, weighted_property: 0)
         neighbors = neighbors(plane, x, y)
         left = neighbors[:left]
         top = neighbors[:top]
@@ -13,7 +13,7 @@ module JXL
         [channel, group, y, x, top.abs, left.abs, top, left,
          left - previous_gradient, left + top - topleft,
          left - topleft, topleft - top, top - neighbors[:topright],
-         top - neighbors[:toptop], left - neighbors[:leftleft]]
+         top - neighbors[:toptop], left - neighbors[:leftleft], weighted_property]
       end
 
       def predict(kind, plane, x, y)
@@ -66,7 +66,6 @@ module JXL
           toprightright: y.positive? && x + 2 < plane.width ? plane[x + 2, y - 1] : topright
         }
       end
-      private_class_method :neighbors
     end
   end
 end

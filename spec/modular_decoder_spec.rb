@@ -12,4 +12,14 @@ RSpec.describe JXL::Modular::Decoder do
     expect(image.channels.map { |plane| plane[512, 0] }).to eq([0, 256, 511, 511])
     expect(image.channels.map { |plane| plane[511, 511] }).to eq([255, 255, 255, 511])
   end
+
+  it "decodes the weighted LZ77 flower" do
+    path = "/private/tmp/jxl-conformance/testcases/lz77_flower/input.jxl"
+    skip "conformance checkout unavailable" unless File.exist?(path)
+
+    image = described_class.decode(File.binread(path))
+    expect([image.width, image.height, image.channels.length]).to eq([834, 244, 3])
+    expect(image.channels.map { |plane| plane.data.minmax }).to eq([[0, 255], [0, 255], [0, 255]])
+    expect(image.channels.map { |plane| plane[400, 100] }).to eq([125, 130, 29])
+  end
 end
