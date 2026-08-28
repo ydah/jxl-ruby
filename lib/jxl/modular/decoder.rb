@@ -248,8 +248,16 @@ module JXL
           depth = image.metadata.extra_channels[index].bit_depth
           normalize_integer([plane], depth).first
         end
-        filtered = (colour_count == 1 ? Array.new(3, output.first) : output) + extras
-        filtered = Filter::Gaborish.apply(filtered, frame.loop_filter)
+        filtered = if colour_count == 1
+                     grey = if frame.loop_filter.gaborish
+                              Filter::Gaborish.convolve(output.first, frame.loop_filter.gaborish_weights.first)
+                            else
+                              output.first
+                            end
+                     Array.new(3, grey) + extras
+                   else
+                     Filter::Gaborish.apply(output + extras, frame.loop_filter)
+                   end
         filtered = Filter::EPF.apply_modular(filtered, frame.loop_filter)
         filtered = Features::Upsampling.apply(filtered, frame, transform_data) unless frame.type == 1
         filtered = [filtered.first] + filtered.drop(3) if colour_count == 1

@@ -63,32 +63,35 @@ module JXL
         output
       end
 
-      def filter(channels, sigma, loop_filter, neighbours, patch, sigma_scale)
+      def filter(channels, sigma, loop_filter, neighbours, patch, sigma_scale) # rubocop:disable Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
         sources = channels.first(3)
-        outputs = sources.map { Plane.new(_1.width, _1.height) }
+        grayscale = sources[0].equal?(sources[1]) && sources[0].equal?(sources[2])
+        filtered_sources = grayscale ? sources.first(1) : sources
+        scales = grayscale ? [loop_filter.epf_channel_scale.sum] : loop_filter.epf_channel_scale
+        outputs = filtered_sources.map { Plane.new(_1.width, _1.height) }
         sources[0].height.times do |y|
           sources[0].width.times do |x|
             inv_sigma = sigma[x / 8, y / 8]
             if inv_sigma < MIN_SIGMA
-              3.times { |c| outputs[c][x, y] = sources[c][x, y] }
+              outputs.each_index { |c| outputs[c][x, y] = filtered_sources[c][x, y] }
               next
             end
 
             border = [x % 8, y % 8].any? { _1.zero? || _1 == 7 }
             multiplier = 1.65 * sigma_scale
             multiplier *= loop_filter.epf_border_sad_mul if border
-            weighted = Array.new(3) { |c| sources[c][x, y] }
+            weighted = filtered_sources.map { _1[x, y] }
             total = 1.0
             neighbours.each do |dx, dy|
-              sad = patch_sad(sources, x, y, dx, dy, patch, loop_filter.epf_channel_scale)
+              sad = patch_sad(filtered_sources, x, y, dx, dy, patch, scales)
               weight = [1.0 + (sad * inv_sigma * multiplier), 0.0].max
               total += weight
-              3.times { |c| weighted[c] += weight * sample(sources[c], x + dx, y + dy) }
+              weighted.each_index { |c| weighted[c] += weight * sample(filtered_sources[c], x + dx, y + dy) }
             end
-            3.times { |c| outputs[c][x, y] = weighted[c] / total }
+            outputs.each_index { |c| outputs[c][x, y] = weighted[c] / total }
           end
         end
-        outputs + channels.drop(3)
+        (grayscale ? Array.new(3, outputs.first) : outputs) + channels.drop(3)
       end
       private_class_method :filter
 

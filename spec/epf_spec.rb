@@ -40,4 +40,16 @@ RSpec.describe JXL::Filter::EPF do
     expect(output.first(3).flat_map(&:data)).to all(be_within(1e-15).of(0.25))
     expect(output.last).to equal(channels.last)
   end
+
+  it "filters replicated grayscale only once without changing the result" do
+    grayscale = JXL::Plane.new(8, 8).tap { _1[4, 4] = 1.0 }
+    replicated = Array.new(3, grayscale)
+    separate = Array.new(3) { JXL::Plane.new(8, 8).tap { _1[4, 4] = 1.0 } }
+
+    actual = described_class.apply_modular(replicated, loop_filter)
+    expected = described_class.apply_modular(separate, loop_filter)
+
+    actual.zip(expected).each { |plane, reference| expect(plane.data).to eq(reference.data) }
+    expect(actual.map(&:object_id).uniq.length).to eq(1)
+  end
 end
