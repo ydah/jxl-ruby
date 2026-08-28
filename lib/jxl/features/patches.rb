@@ -90,13 +90,15 @@ module JXL
       def blend_pixel!(background, foreground, target, source, blends, metadata)
         old = background.map { _1.data[target] }
         new = foreground.map { _1.data[source] }
+        colour_channels = background.length - metadata.extra_channels.length
         metadata.extra_channels.each_index do |index|
-          background[3 + index].data[target] = blend_value(old[3 + index], new[3 + index], blends[1 + index],
-                                                           old, new, metadata, channel: 3 + index)
+          channel = colour_channels + index
+          background[channel].data[target] = blend_value(old[channel], new[channel], blends[1 + index],
+                                                         old, new, metadata, colour_channels:, channel:)
         end
-        3.times do |channel|
+        colour_channels.times do |channel|
           background[channel].data[target] = blend_value(old[channel], new[channel], blends[0], old, new, metadata,
-                                                         channel:)
+                                                         colour_channels:, channel:)
         end
       end
       private_class_method :blend_pixel!
