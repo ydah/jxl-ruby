@@ -2,7 +2,7 @@
 
 module JXL
   module Codestream
-    ParsedHeaders = Data.define(:basic_info, :transform_data, :frame_header, :toc, :sections)
+    ParsedHeaders = Data.define(:basic_info, :transform_data, :icc_profile, :frame_header, :toc, :sections)
 
     class Reader
       def initialize(data, max_pixels: 100_000_000)
@@ -22,7 +22,7 @@ module JXL
         basic = BasicInfo.new(width: size.width, height: size.height, metadata:, container: @container,
                               bits_consumed: bits.bits_read)
         transform_data = Headers::CustomTransform.read(bits, xyb_encoded: metadata.xyb_encoded)
-        Entropy::ICCStream.read(bits) if metadata.colour_encoding.want_icc
+        icc_profile = Entropy::ICCStream.read(bits) if metadata.colour_encoding.want_icc
 
         bits.zero_pad_to_byte
         offset = 2 + bits.byte_position
@@ -33,7 +33,8 @@ module JXL
           toc = Frame::TOC.read(frame_bits, toc_entries(frame))
           section_start = offset + frame_bits.byte_position
           sections = read_sections(section_start, toc)
-          frames << ParsedHeaders.new(basic_info: basic, transform_data:, frame_header: frame, toc:, sections:)
+          frames << ParsedHeaders.new(basic_info: basic, transform_data:, icc_profile:, frame_header: frame,
+                                      toc:, sections:)
           break if frame.last
 
           offset = section_start + toc.total_size

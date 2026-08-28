@@ -90,7 +90,7 @@ module JXL
       end
     end
     output ||= raise(CorruptError, "codestream has no display frame")
-    output.with(frames: displayed.freeze)
+    output.with(frames: displayed.freeze, icc_profile: frames.first.icc_profile)
   end
 
   def convert_modular_colour(image, parsed)
