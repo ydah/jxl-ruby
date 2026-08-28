@@ -20,6 +20,21 @@ module JXL
         reader.read(distribution.bits) + distribution.offset
       end
 
+      def write_u32(writer, value, *distributions)
+        raise ArgumentError, "U32 requires four distributions" unless distributions.length == 4
+
+        selector = distributions.index do |distribution|
+          distribution.value == value || (distribution.bits && value >= distribution.offset &&
+                                           (value - distribution.offset).bit_length <= distribution.bits)
+        end
+        raise ArgumentError, "value is not representable by U32" unless selector
+
+        distribution = distributions[selector]
+        writer.write(2, selector)
+        writer.write(distribution.bits, value - distribution.offset) if distribution.bits
+        writer
+      end
+
       def u64(reader)
         case reader.read(2)
         when 0 then 0
@@ -28,6 +43,35 @@ module JXL
         else read_large_u64(reader)
         end
       end
+
+      def write_u64(writer, value)
+        case value
+        when 0 then writer.write(2, 0)
+        when 1..16 then writer.write(2, 1).write(4, value - 1)
+        when 17..272 then writer.write(2, 2).write(8, value - 17)
+        else write_large_u64(writer, value)
+        end
+      end
+
+      def write_large_u64(writer, value)
+        raise ArgumentError, "U64 is out of range" unless value.between?(0, (1 << 64) - 1)
+
+        writer.write(2, 3).write(12, value & 0xFFF)
+        shift = 12
+        loop do
+          bits = shift == 60 ? 4 : 8
+          more = (value >> shift).positive?
+          writer.write(1, more ? 1 : 0)
+          break unless more
+
+          writer.write(bits, (value >> shift) & ((1 << bits) - 1))
+          break if shift == 60
+
+          shift += 8
+        end
+        writer
+      end
+      private_class_method :write_large_u64
 
       def f16(reader)
         bits = reader.read(16)

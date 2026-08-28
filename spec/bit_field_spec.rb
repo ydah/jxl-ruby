@@ -23,4 +23,16 @@ RSpec.describe JXL::Bit::Field do
     expect(described_class.f16(JXL::Bit::Reader.new([0x3C00].pack("v")))).to eq(1.0)
     expect { described_class.f16(JXL::Bit::Reader.new([0x7C00].pack("v"))) }.to raise_error(JXL::FormatError)
   end
+
+  it "round-trips U32 and U64 fields through a writer" do
+    distributions = [described_class.val(3), described_class.bits(4),
+                     described_class.bits_offset(8, 16), described_class.bits_offset(16, 272)]
+    writer = JXL::Bit::Writer.new
+    described_class.write_u32(writer, 513, *distributions)
+    described_class.write_u64(writer, 0x1234_5678)
+    reader = JXL::Bit::Reader.new(writer.bytes)
+
+    expect(described_class.u32(reader, *distributions)).to eq(513)
+    expect(described_class.u64(reader)).to eq(0x1234_5678)
+  end
 end
