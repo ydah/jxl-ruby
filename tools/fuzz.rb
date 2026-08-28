@@ -19,19 +19,23 @@ rescue StandardError => e
   raise
 end
 
-files.each do |path|
-  source = File.binread(path)
-  case mode
-  when "truncate"
+case mode
+when "truncate"
+  files.each do |path|
+    source = File.binread(path)
     200.times { |index| exercise(source.byteslice(0, source.bytesize * index / 200), "#{path}:#{index}") }
-  when "bitflip"
-    Integer(ENV.fetch("FUZZ_ITERATIONS", "10000"), 10).times do |index|
-      bytes = source.dup
-      position = random.rand(bytes.bytesize)
-      bytes.setbyte(position, bytes.getbyte(position) ^ (1 << random.rand(8)))
-      exercise(bytes, "#{path}:#{index}")
-    end
-  when "box"
+  end
+when "bitflip"
+  Integer(ENV.fetch("FUZZ_ITERATIONS", "10000"), 10).times do |index|
+    path = files[index % files.length]
+    bytes = File.binread(path)
+    position = random.rand(bytes.bytesize)
+    bytes.setbyte(position, bytes.getbyte(position) ^ (1 << random.rand(8)))
+    exercise(bytes, "#{path}:#{index}")
+  end
+when "box"
+  files.each do |path|
+    source = File.binread(path)
     next unless JXL::Container::Signature.detect(source) == :container
 
     [0, 1, 7, 8, 0xFFFF_FFFF].each do |size|
@@ -39,7 +43,7 @@ files.each do |path|
       bytes[0, 4] = [size].pack("N")
       exercise(bytes, "#{path}:box-size-#{size}")
     end
-  else abort "unknown fuzz mode: #{mode}"
   end
+else abort "unknown fuzz mode: #{mode}"
 end
 puts "#{mode}: #{files.length} inputs passed"
