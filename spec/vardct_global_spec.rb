@@ -18,6 +18,15 @@ RSpec.describe "VarDCT global fields" do
     expect(dequant.matrix(JXL::VarDCT::AcStrategy[26], 2).last).to be_within(1e-12).of(0.004526852630078793)
   end
 
+  it "constructs parametric AC matrices" do
+    identity = JXL::VarDCT::Dequant.send(:identity_weights, Array.new(3) { [64.0, 128.0, 256.0] })
+    radial = JXL::VarDCT::Dequant.send(:dct_weights, 8, 16,
+                                       [1, [[64.0], [32.0], [16.0]]])
+
+    expect(identity.first(10).values_at(0, 1, 8, 9)).to eq([64.0, 128.0, 128.0, 256.0])
+    expect(radial.each_slice(128).map(&:uniq)).to eq([[64.0], [32.0], [16.0]])
+  end
+
   it "derives global and DC quantization scales" do
     quantizer = JXL::VarDCT::Quantizer.new(global_scale: 8192, quant_dc: 16)
     expect(quantizer.scale).to eq(0.125)
