@@ -36,6 +36,9 @@ require_relative "jxl/vardct/coeff_order"
 require_relative "jxl/vardct/hf_global"
 require_relative "jxl/vardct/pass_group"
 require_relative "jxl/vardct/reconstructor"
+require_relative "jxl/color/opsin"
+require_relative "jxl/color/transfer"
+require_relative "jxl/vardct/decoder"
 require_relative "jxl/headers/size_header"
 require_relative "jxl/headers/bit_depth"
 require_relative "jxl/headers/colour_encoding"
@@ -50,5 +53,11 @@ module JXL
   module_function
 
   def info(data, **) = BasicInfo.read(data, **)
-  def decode(data, **) = Modular::Decoder.decode(data, **)
+
+  def decode(data, **)
+    parsed = Codestream::Reader.new(data, **).read_headers
+    return VarDCT::Decoder.decode(parsed) if parsed.frame_header.encoding == :vardct
+
+    Modular::Decoder.decode(data, **)
+  end
 end

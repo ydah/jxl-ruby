@@ -17,4 +17,13 @@ RSpec.describe JXL::VarDCT::Reconstructor do
     expect(planes.flat_map(&:data)).to all(be_finite)
     expect(planes[1].data.minmax).to(satisfy { |min, max| min < max })
   end
+
+  it "decodes the grayscale conformance image through the public API" do
+    path = "/private/tmp/jxl-conformance/testcases/grayscale/input.jxl"
+    skip "conformance corpus is unavailable" unless File.file?(path)
+
+    image = JXL.decode(File.binread(path))
+    expect([image.width, image.height, image.channels.length]).to eq([200, 200, 3])
+    expect(image.channels.flat_map(&:data)).to all(be_between(-0.1, 1.1))
+  end
 end

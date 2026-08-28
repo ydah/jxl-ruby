@@ -36,6 +36,7 @@ Metrics/AbcSize:
     - "lib/jxl/modular/predictor.rb"
     - "lib/jxl/modular/transform.rb"
     - "lib/jxl/vardct/*.rb"
+    - "lib/jxl/color/*.rb"
 
 Metrics/CyclomaticComplexity:
   Exclude:

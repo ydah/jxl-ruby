@@ -2,7 +2,7 @@
 
 module JXL
   module Codestream
-    ParsedHeaders = Data.define(:basic_info, :frame_header, :toc, :sections)
+    ParsedHeaders = Data.define(:basic_info, :transform_data, :frame_header, :toc, :sections)
 
     class Reader
       def initialize(data, max_pixels: 100_000_000)
@@ -17,7 +17,7 @@ module JXL
         metadata = Headers::ImageMetadata.read(bits, max_pixels: @max_pixels)
         basic = BasicInfo.new(width: size.width, height: size.height, metadata:, container: @container,
                               bits_consumed: bits.bits_read)
-        Headers::CustomTransform.read(bits, xyb_encoded: metadata.xyb_encoded)
+        transform_data = Headers::CustomTransform.read(bits, xyb_encoded: metadata.xyb_encoded)
         Entropy::ICCStream.read(bits) if metadata.colour_encoding.want_icc
 
         bits.zero_pad_to_byte
@@ -25,7 +25,7 @@ module JXL
         frame = Headers::FrameHeader.read(bits, metadata:, image_width: size.width, image_height: size.height)
         toc = Frame::TOC.read(bits, toc_entries(frame))
         sections = read_sections(2 + bits.byte_position, toc)
-        ParsedHeaders.new(basic_info: basic, frame_header: frame, toc:, sections:)
+        ParsedHeaders.new(basic_info: basic, transform_data:, frame_header: frame, toc:, sections:)
       end
 
       private
