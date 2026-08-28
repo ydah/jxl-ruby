@@ -19,12 +19,12 @@ module JXL
 
         token_bits = msb_in_token + lsb_in_token
         extra_bits = split_exponent - token_bits + ((token - split_token) >> token_bits)
-        raise CorruptError, "hybrid integer is too large" if extra_bits > 29
+        extra_bits &= 31
 
         low = token & ((1 << lsb_in_token) - 1)
         token >>= lsb_in_token
         high = (1 << msb_in_token) | (token & ((1 << msb_in_token) - 1))
-        (((high << extra_bits) | reader.read(extra_bits)) << lsb_in_token) | low
+        Num.u32((((high << extra_bits) | reader.read(extra_bits)) << lsb_in_token) | low)
       end
 
       def encode(value) # rubocop:disable Metrics/AbcSize

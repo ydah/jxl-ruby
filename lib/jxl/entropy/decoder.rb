@@ -99,7 +99,7 @@ module JXL
       end
 
       def final_state!
-        raise CorruptError, "invalid ANS final state" unless @state == 0x13_0000
+        raise CorruptError, "invalid ANS final state (#{@state})" unless @state == 0x13_0000
 
         true
       end

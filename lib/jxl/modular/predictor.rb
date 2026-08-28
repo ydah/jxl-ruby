@@ -13,7 +13,7 @@ module JXL
         [channel, group, y, x, top.abs, left.abs, top, left,
          left - previous_gradient, left + top - topleft,
          left - topleft, topleft - top, top - neighbors[:topright],
-         top - neighbors[:toptop], left - neighbors[:leftleft], weighted_property]
+         top - neighbors[:toptop], left - neighbors[:leftleft], weighted_property].map { Num.i32(_1) }
       end
 
       def predict(kind, plane, x, y)

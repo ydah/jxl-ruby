@@ -19,7 +19,8 @@ module JXL
         n = Predictor.neighbors(plane, x, y)
         positions(x, y)
         weights = @pred_errors.each_with_index.map do |errors, i|
-          error_weight(errors[@pos_n] + errors[@pos_ne] + errors[@pos_nw], @header.weights[i])
+          sum = Num.u32(errors[@pos_n] + errors[@pos_ne] + errors[@pos_nw])
+          error_weight(sum, @header.weights[i])
         end
 
         north, west, northeast, northwest, northnorth =
@@ -49,11 +50,11 @@ module JXL
 
       def update(value, x)
         scaled = value << 3
-        @errors[@current_row + x] = @prediction - scaled
+        @errors[@current_row + x] = Num.i32(@prediction - scaled)
         @pred_errors.each_with_index do |errors, i|
-          error = ((@predictions[i] - scaled).abs + 3) >> 3
+          error = Num.u32(((@predictions[i] - scaled).abs + 3) >> 3)
           errors[@current_row + x] = error
-          errors[@previous_row + x + 1] += error
+          errors[@previous_row + x + 1] = Num.u32(errors[@previous_row + x + 1] + error)
         end
       end
 

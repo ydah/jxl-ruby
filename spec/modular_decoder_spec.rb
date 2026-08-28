@@ -22,4 +22,23 @@ RSpec.describe JXL::Modular::Decoder do
     expect(image.channels.map { |plane| plane.data.minmax }).to eq([[0, 255], [0, 255], [0, 255]])
     expect(image.channels.map { |plane| plane[400, 100] }).to eq([125, 130, 29])
   end
+
+  it "decodes implicit delta palettes" do
+    path = "/private/tmp/jxl-conformance/testcases/delta_palette/input.jxl"
+    skip "conformance checkout unavailable" unless File.exist?(path)
+
+    image = described_class.decode(File.binread(path))
+    expect([image.width, image.height, image.channels.length]).to eq([555, 751, 3])
+    expect(image.channels.map { |plane| plane[0, 0] }).to eq([112, 112, 112])
+    expect(image.channels.map { |plane| plane[554, 750] }).to eq([103, 79, 68])
+  end
+
+  it "restores binary32 samples" do
+    path = "/private/tmp/jxl-conformance/testcases/lossless_pfm/input.jxl"
+    skip "conformance checkout unavailable" unless File.exist?(path)
+
+    image = described_class.decode(File.binread(path), max_pixels: 1_000_000)
+    expected = [0.0003200000210199505, 0.004000000189989805, -0.008000016212463379]
+    expect(image.channels.map { |plane| plane[250, 250] }).to eq(expected)
+  end
 end

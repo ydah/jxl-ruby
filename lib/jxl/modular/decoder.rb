@@ -25,12 +25,17 @@ module JXL
         header = GroupHeader.read(reader)
         raise CorruptError, "missing global MA tree" unless header.use_global_tree
 
-        entropy.start(distance_multiplier: frame.width)
-        channels = Array.new(colour_channels(metadata, frame) + metadata.extra_channels.length) do |channel|
-          decode_channel(entropy, tree, header.weighted, frame.width, frame.height, channel)
+        count = colour_channels(metadata, frame) + metadata.extra_channels.length
+        shapes, = TransformOps.encoded_shapes(frame.width, frame.height, count, header.transforms)
+        entropy.start(distance_multiplier: shapes.map(&:first).max)
+        channels = shapes.each_with_index.map do |(width, height), channel|
+          decode_channel(entropy, tree, header.weighted, width, height, channel)
         end
         entropy.final_state!
-        header.transforms.reverse_each { |transform| inverse_rct!(channels, transform) }
+        header.transforms.reverse_each do |transform|
+          inverse_transform!(channels, transform, header.weighted, metadata)
+        end
+        convert_float!(channels, metadata.bit_depth)
         Image.new(width: frame.width, height: frame.height, channels:, metadata:)
       end
 
@@ -52,30 +57,91 @@ module JXL
         raise CorruptError, "missing global MA tree" unless global_header.use_global_tree
 
         count = colour_channels(metadata, frame) + metadata.extra_channels.length
-        channels = Array.new(count) { Plane.new(frame.width, frame.height) }
+        shapes, meta_channels, shifts =
+          TransformOps.encoded_shapes(frame.width, frame.height, count, global_header.transforms)
+        channels = shapes.map { |width, height| Plane.new(width, height) }
+        first_group_channel = shapes.each_index.find do |channel|
+          channel >= meta_channels && shapes[channel].any? { _1 > group_dim }
+        end || shapes.length
+        global_indices = (0...first_group_channel).reject { |channel| shapes[channel].include?(0) }
+        unless global_indices.empty?
+          entropy.start(distance_multiplier: global_indices.map { |channel| shapes[channel][0] }.max)
+          global_indices.each do |channel|
+            width, height = shapes[channel]
+            channels[channel] = decode_channel(entropy, tree, global_header.weighted, width, height, channel)
+          end
+          entropy.final_state!
+        end
+
+        dc_width = Num.ceil_div(Num.ceil_div(frame.width, 8), group_dim)
+        dc_group_dim = group_dim * 8
+        dc_groups.times do |group|
+          x = (group % dc_width) * dc_group_dim
+          y = (group / dc_width) * dc_group_dim
+          selected = (first_group_channel...shapes.length).filter_map do |channel|
+            shift = shifts[channel].min
+            next unless shift >= 3
+
+            section_shape(shapes[channel], shifts[channel], channel, x, y, dc_group_dim)
+          end
+          decode_group_section!(parsed.sections.fetch(1 + group), entropy, tree, global_header.weighted,
+                                channels, selected, 1 + dc_groups + group, metadata)
+        end
         group_start = 2 + dc_groups
         (groups_x * groups_y).times do |group|
           x = (group % groups_x) * group_dim
           y = (group / groups_x) * group_dim
-          width = [group_dim, frame.width - x].min
-          height = [group_dim, frame.height - y].min
-          reader = Bit::Reader.new(parsed.sections.fetch(group_start + group))
-          header = GroupHeader.read(reader)
-          raise CorruptError, "missing global MA tree" unless header.use_global_tree
-
           stream_id = 1 + (3 * dc_groups) + 17 + group
-          group_entropy = entropy.fork(reader, distance_multiplier: width)
-          decoded = Array.new(count) do |channel|
-            decode_channel(group_entropy, tree, header.weighted, width, height, channel, stream_id)
+          selected = (first_group_channel...shapes.length).filter_map do |channel|
+            shift = shifts[channel].min
+            next unless shift.between?(0, 2)
+
+            section_shape(shapes[channel], shifts[channel], channel, x, y, group_dim)
           end
-          group_entropy.final_state!
-          header.transforms.reverse_each { |transform| inverse_rct!(decoded, transform) }
-          decoded.each_with_index { |plane, channel| blit!(plane, channels[channel], x, y) }
+          decode_group_section!(parsed.sections.fetch(group_start + group), entropy, tree, global_header.weighted,
+                                channels, selected, stream_id, metadata)
         end
-        global_header.transforms.reverse_each { |transform| inverse_rct!(channels, transform) }
+        global_header.transforms.reverse_each do |transform|
+          inverse_transform!(channels, transform, global_header.weighted, metadata)
+        end
+        convert_float!(channels, metadata.bit_depth)
         Image.new(width: frame.width, height: frame.height, channels:, metadata:)
       end
       private_class_method :decode_grouped
+
+      def section_shape(shape, shifts, channel, x, y, size)
+        hshift, vshift = shifts
+        target_x = x >> hshift
+        target_y = y >> vshift
+        width = [size >> hshift, shape[0] - target_x].min
+        height = [size >> vshift, shape[1] - target_y].min
+        [channel, target_x, target_y, width, height]
+      end
+      private_class_method :section_shape
+
+      def decode_group_section!(data, entropy, tree, weighted, channels, selected, stream_id, metadata)
+        return if selected.empty?
+
+        reader = Bit::Reader.new(data)
+        header = GroupHeader.read(reader)
+        raise CorruptError, "missing global MA tree" unless header.use_global_tree
+        unless header.transforms.all? { _1.id.zero? }
+          raise UnsupportedFeatureError, "shape-changing group-local modular transforms"
+        end
+
+        decoder = entropy.fork(reader, distance_multiplier: selected.map { _1[3] }.max)
+        decoded = selected.each_with_index.map do |(_, _, _, width, height), local_channel|
+          decode_channel(decoder, tree, header.weighted || weighted, width, height, local_channel, stream_id)
+        end
+        decoder.final_state!
+        header.transforms.reverse_each do |transform|
+          inverse_transform!(decoded, transform, header.weighted, metadata)
+        end
+        selected.zip(decoded).each do |(channel, x, y, _, _), plane|
+          blit!(plane, channels[channel], x, y)
+        end
+      end
+      private_class_method :decode_group_section!
 
       def decode_channel(entropy, tree, weighted_header, width, height, channel, group = 0)
         plane = Plane.new(width, height)
@@ -89,10 +155,14 @@ module JXL
                                               weighted_property: weighted&.property || 0)
             previous_gradient = properties[9]
             leaf = tree.leaf(properties)
-            residual = Num.unpack_signed(entropy.read_uint(leaf.context))
+            begin
+              residual = Num.unpack_signed(entropy.read_uint(leaf.context))
+            rescue Error => e
+              raise e.class, "#{e.message} at channel #{channel}, pixel #{x},#{y}"
+            end
             prediction = leaf.predictor == 6 ? weighted_guess : Predictor.predict(leaf.predictor, plane, x, y)
             guess = prediction + leaf.offset
-            plane[x, y] = (residual * leaf.multiplier) + guess
+            plane[x, y] = Num.i32((residual * leaf.multiplier) + guess)
             weighted&.update(plane[x, y], x)
           end
         end
@@ -124,6 +194,27 @@ module JXL
       end
       private_class_method :read_dc_quantization
 
+      def inverse_transform!(channels, transform, weighted, metadata)
+        if transform.id.zero?
+          inverse_rct!(channels, transform)
+        else
+          TransformOps.inverse!(channels, transform, weighted, metadata.bit_depth.bits_per_sample)
+        end
+      end
+      private_class_method :inverse_transform!
+
+      def convert_float!(channels, bit_depth)
+        return unless bit_depth.floating_point
+        unless bit_depth.bits_per_sample == 32 && bit_depth.exponent_bits == 8
+          raise UnsupportedFeatureError, "non-binary32 floating point samples"
+        end
+
+        channels.each do |plane|
+          plane.data.map! { |value| [Num.u32(value)].pack("L<").unpack1("e") }
+        end
+      end
+      private_class_method :convert_float!
+
       def inverse_rct!(channels, transform)
         first = transform.begin_channel
         raise CorruptError, "RCT channel range" if first + 2 >= channels.length
@@ -138,14 +229,14 @@ module JXL
         source.first.data.length.times do |index|
           a, b, c = source.map { |plane| plane.data[index] }
           if type == 6
-            tmp = a - (c >> 1)
-            blue = tmp - (b >> 1)
-            values = [blue + b, tmp + c, blue]
+            tmp = Num.i32(a - (c >> 1))
+            blue = Num.i32(tmp - (b >> 1))
+            values = [Num.i32(blue + b), Num.i32(tmp + c), blue]
           else
-            c += a if type.odd?
+            c = Num.i32(c + a) if type.odd?
             second = type >> 1
-            b += a if second == 1
-            b += (a + c) >> 1 if second == 2
+            b = Num.i32(b + a) if second == 1
+            b = Num.i32(b + (Num.i32(a + c) >> 1)) if second == 2
             values = [a, b, c]
           end
           targets.each_with_index { |target, i| channels[first + target].data[index] = values[i] }

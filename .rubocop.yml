@@ -12,6 +12,8 @@ Metrics/BlockLength:
 
 Metrics/MethodLength:
   Max: 50
+  Exclude:
+    - "lib/jxl/modular/decoder.rb"
 
 Metrics/ClassLength:
   Max: 150
@@ -22,6 +24,8 @@ Metrics/ModuleLength:
   Max: 150
   Exclude:
     - "lib/jxl/headers/frame_header.rb"
+    - "lib/jxl/modular/decoder.rb"
+    - "lib/jxl/modular/transform.rb"
 
 Metrics/AbcSize:
   Max: 30
@@ -30,6 +34,7 @@ Metrics/AbcSize:
     - "lib/jxl/headers/frame_header.rb"
     - "lib/jxl/modular/decoder.rb"
     - "lib/jxl/modular/predictor.rb"
+    - "lib/jxl/modular/transform.rb"
 
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -37,6 +42,7 @@ Metrics/CyclomaticComplexity:
     - "lib/jxl/headers/frame_header.rb"
     - "lib/jxl/modular/decoder.rb"
     - "lib/jxl/modular/predictor.rb"
+    - "lib/jxl/modular/transform.rb"
 
 Metrics/PerceivedComplexity:
   Exclude:
@@ -44,6 +50,7 @@ Metrics/PerceivedComplexity:
     - "lib/jxl/headers/frame_header.rb"
     - "lib/jxl/modular/decoder.rb"
     - "lib/jxl/modular/predictor.rb"
+    - "lib/jxl/modular/transform.rb"
 
 Metrics/ParameterLists:
   Exclude:
