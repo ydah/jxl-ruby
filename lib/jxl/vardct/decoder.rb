@@ -21,6 +21,7 @@ module JXL
         channels = Filter::Gaborish.apply(channels, parsed.frame_header.loop_filter)
         channels = Filter::EPF.apply(channels, parsed.frame_header.loop_filter, global, lf)
         channels = Features::Patches.apply(channels, global.patches, references, parsed.basic_info.metadata)
+        channels = Features::Splines.apply(channels, global.splines, global.chroma_from_luma)
         channels = Features::Upsampling.apply(channels, parsed.frame_header, parsed.transform_data)
         channels = Features::Noise.apply(channels, global.noise, global.chroma_from_luma)
         channels = convert_colour(channels, parsed)
