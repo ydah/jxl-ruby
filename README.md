@@ -5,6 +5,8 @@
 </p>
 
 <p align="center">
+  <a href="https://rubygems.org/gems/jxl"><img src="https://img.shields.io/gem/v/jxl.svg?colorB=319e8c" alt="Gem Version"></a>
+  <a href="https://rubygems.org/gems/jxl"><img src="https://img.shields.io/gem/dt/jxl.svg" alt="Downloads"></a>
   <a href="https://github.com/ydah/jxl-ruby/actions/workflows/main.yml"><img src="https://github.com/ydah/jxl-ruby/actions/workflows/main.yml/badge.svg" alt="Ruby"></a>
   <img src="https://img.shields.io/badge/ruby-%3E%3D%203.2-ruby.svg" alt="Ruby Version">
   <img src="https://img.shields.io/badge/native%20extensions-none-319e8c.svg" alt="No Native Extensions">
