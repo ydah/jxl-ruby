@@ -48,8 +48,20 @@ module JXL
       def read_bool(reader) = !reader.read(1).zero?
 
       def string(reader)
-        length = u32(reader, val(0), bits(4), bits(8), bits(32))
+        length = u32(reader, val(0), bits(4), bits_offset(5, 16), bits_offset(10, 48))
         Array.new(length) { reader.read(8) }.pack("C*").force_encoding(Encoding::UTF_8)
+      end
+
+      def skip_extensions(reader)
+        extensions = u64(reader)
+        lengths = []
+        bit = 0
+        until extensions.zero?
+          lengths << u64(reader) unless extensions[bit].zero?
+          extensions &= ~(1 << bit)
+          bit += 1
+        end
+        reader.skip(lengths.sum)
       end
 
       def read_large_u64(reader)

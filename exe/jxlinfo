@@ -1,0 +1,31 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require "jxl"
+
+verbose = false
+OptionParser.new do |options|
+  options.banner = "usage: jxlinfo [--verbose] FILE"
+  options.on("-v", "--verbose") { verbose = true }
+end.parse!
+abort "missing JPEG XL file" unless ARGV.one?
+
+info = JXL.info(File.binread(ARGV.first), max_pixels: 1_000_000_000)
+metadata = info.metadata
+depth = metadata.bit_depth
+kind = metadata.animation ? "animation" : "image"
+sample = depth.floating_point ? "#{depth.bits_per_sample}-bit float" : "#{depth.bits_per_sample}-bit"
+channels = metadata.colour_encoding.colour_space == 1 ? "Grayscale" : "RGB"
+channels += metadata.extra_channels.any? { |channel| channel.type.zero? } ? "+Alpha" : ""
+
+puts "JPEG XL file format container (ISO/IEC 18181-2)" if info.container.each_box.any?
+puts "JPEG bitstream reconstruction data available" if info.container.metadata[:jpeg_reconstruction]
+puts "JPEG XL #{kind}, #{info.width}x#{info.height}, (possibly) lossless, #{sample} #{channels}"
+
+if metadata.colour_encoding.want_icc
+  puts "ICC profile present" if verbose
+else
+  colour_spaces = %w[RGB Grayscale XYB Unknown]
+  puts "Color space: #{colour_spaces.fetch(metadata.colour_encoding.colour_space, 'Unknown')}"
+end

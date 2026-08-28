@@ -12,6 +12,13 @@ require_relative "jxl/container/parser"
 require_relative "jxl/bit/reader"
 require_relative "jxl/bit/field"
 require_relative "jxl/headers/size_header"
+require_relative "jxl/headers/bit_depth"
+require_relative "jxl/headers/colour_encoding"
+require_relative "jxl/headers/image_metadata"
+require_relative "jxl/basic_info"
 
 module JXL
+  module_function
+
+  def info(data, **) = BasicInfo.read(data, **)
 end
