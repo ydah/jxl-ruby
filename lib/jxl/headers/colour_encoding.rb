@@ -51,7 +51,14 @@ module JXL
         return [nil, 3_333_333] if colour_space == 2
 
         have_gamma = Bit::Field.read_bool(reader)
-        have_gamma ? [nil, reader.read(24)] : [Bit::Field.enum(reader), nil]
+        if have_gamma
+          gamma = reader.read(24)
+          raise CorruptError, "invalid gamma" unless gamma.between?(1, 10_000_000)
+
+          [nil, gamma]
+        else
+          [Bit::Field.enum(reader), nil]
+        end
       end
       private_class_method :read_transfer_function
     end

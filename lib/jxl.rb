@@ -86,7 +86,10 @@ module JXL
     channels = Color::Opsin.to_linear(image.channels, opsin,
                                       intensity_target: image.metadata.tone_mapping.intensity_target)
     encoding = image.metadata.colour_encoding
-    Color::Transfer.from_linear!(channels, encoding.transfer_function, gamma: encoding.gamma)
+    Color::Transfer.from_linear!(
+      channels, encoding.transfer_function, gamma: encoding.gamma,
+                                            intensity_target: image.metadata.tone_mapping.intensity_target
+    )
     image.with(channels:)
   end
   private_class_method :convert_modular_colour

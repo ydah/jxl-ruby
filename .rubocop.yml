@@ -44,6 +44,7 @@ Metrics/AbcSize:
 
 Metrics/CyclomaticComplexity:
   Exclude:
+    - "lib/jxl/color/*.rb"
     - "lib/jxl/features/*.rb"
     - "lib/jxl/container/parser.rb"
     - "lib/jxl/headers/frame_header.rb"
@@ -54,6 +55,7 @@ Metrics/CyclomaticComplexity:
 
 Metrics/PerceivedComplexity:
   Exclude:
+    - "lib/jxl/color/*.rb"
     - "lib/jxl/features/*.rb"
     - "lib/jxl/container/parser.rb"
     - "lib/jxl/headers/frame_header.rb"
