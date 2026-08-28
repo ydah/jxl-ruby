@@ -40,6 +40,7 @@ module JXL
         lf = LFGroup.read(reader, frame, parsed.basic_info.metadata, global, dc_frame: dc_frames[frame.dc_level])
         hf = HFGlobal.read(reader, frame, global, [lf], metadata: parsed.basic_info.metadata)
         passes = frame.passes.count.times.map { |pass| PassGroup.read(reader, frame, global, lf, hf, pass_index: pass) }
+        global = finish_extra_channels(global)
         [global, lf, PassGroup.merge(passes)]
       end
       private_class_method :read_single_section
@@ -55,7 +56,8 @@ module JXL
         lf = LFGroup.merge(lf_groups, frame)
         hf = HFGlobal.read(section_reader(parsed, 1 + dc_groups), frame, global, lf_groups,
                            metadata: parsed.basic_info.metadata)
-        count = Num.ceil_div(frame.encoded_width, 256) * Num.ceil_div(frame.encoded_height, 256)
+        group_dim = 128 << frame.group_size_shift
+        count = Num.ceil_div(frame.encoded_width, group_dim) * Num.ceil_div(frame.encoded_height, group_dim)
         blocks = count.times.flat_map do |group|
           passes = frame.passes.count.times.map do |pass|
             reader = section_reader(parsed, 2 + dc_groups + (pass * count) + group)
@@ -63,12 +65,21 @@ module JXL
           end
           PassGroup.merge(passes).blocks
         end
+        global = finish_extra_channels(global)
         [global, lf, PassGroup.new(blocks:)]
       end
       private_class_method :read_grouped_sections
 
+      def finish_extra_channels(global)
+        return global unless global.modular_group
+
+        global.with(extra_channels: Modular::Decoder.finish_grouped_stream(global.modular_group))
+      end
+      private_class_method :finish_extra_channels
+
       def dc_group_count(frame)
-        Num.ceil_div(frame.blocks_width, 256) * Num.ceil_div(frame.blocks_height, 256)
+        group_dim = 128 << frame.group_size_shift
+        Num.ceil_div(frame.blocks_width, group_dim) * Num.ceil_div(frame.blocks_height, group_dim)
       end
       private_class_method :dc_group_count
 

@@ -2,6 +2,9 @@
 
 module JXL
   module Modular
+    GroupedState = Data.define(:state, :header, :channels, :shapes, :original_shapes, :shifts,
+                               :first_group_channel, :group_dim, :metadata)
+
     module Decoder
       module_function
 
@@ -49,12 +52,40 @@ module JXL
         dequant = VarDCT::Dequant.read_dc(global_reader)
         max_nodes = [1024 + (frame_width * frame_height / 4), 1 << 22].min
         state = Stream.read_global_state(global_reader, max_nodes:)
-        global_header = GroupHeader.read(global_reader)
-
         count = colour_channels(metadata, frame) + metadata.extra_channels.length
+        shapes = Array.new(count) { [frame_width, frame_height] }
+        grouped = read_grouped_stream(global_reader, shapes, state:, metadata:, group_dim:, max_nodes:)
+
+        dc_width = Num.ceil_div(Num.ceil_div(frame_width, 8), group_dim)
+        dc_groups.times do |group|
+          decode_grouped_dc!(Bit::Reader.new(parsed.sections.fetch(1 + group)), grouped,
+                             group_index: group, groups_x: dc_width, stream_id: 1 + dc_groups + group)
+        end
+        group_start = 2 + dc_groups
+        group_count = groups_x * groups_y
+        frame.passes.count.times do |pass|
+          group_count.times do |group|
+            stream_id = 1 + (3 * dc_groups) + 17 + (group_count * pass) + group
+            section = parsed.sections.fetch(group_start + (group_count * pass) + group)
+            decode_grouped_pass!(Bit::Reader.new(section), grouped, frame.passes,
+                                 pass_index: pass, group_index: group, groups_x:, stream_id:)
+          end
+        end
+        channels = finish_grouped_stream(grouped)
+        convert_float!(channels, metadata.bit_depth)
+        image = Image.new(width: frame_width, height: frame_height, channels:, metadata:)
+        image = render_image(image, frame, dequant, parsed.transform_data) if render
+        Features::Patches.apply(image.channels, patches, references, metadata)
+        image
+      end
+      private_class_method :decode_grouped
+
+      def read_grouped_stream(reader, original_shapes, state:, metadata:, group_dim:,
+                              shifts: Array.new(original_shapes.length) { [0, 0] }, max_nodes: 1 << 20)
+        header = GroupHeader.read(reader)
         shapes, meta_channels, shifts =
-          TransformOps.encoded_shapes(frame_width, frame_height, count, global_header.transforms)
-        tree, entropy = Stream.code(global_reader, global_header, state, shapes, max_nodes)
+          TransformOps.encoded_shapes_for(original_shapes.map(&:dup), header.transforms, shifts: shifts.map(&:dup))
+        tree, entropy = Stream.code(reader, header, state, shapes, max_nodes)
         channels = shapes.map { |width, height| Plane.new(width, height) }
         first_group_channel = shapes.each_index.find do |channel|
           channel >= meta_channels && shapes[channel].any? { _1 > group_dim }
@@ -64,54 +95,37 @@ module JXL
           entropy.start(distance_multiplier: global_indices.map { |channel| shapes[channel][0] }.max)
           global_indices.each do |channel|
             width, height = shapes[channel]
-            channels[channel] = decode_channel(entropy, tree, global_header.weighted, width, height, channel,
+            channels[channel] = decode_channel(entropy, tree, header.weighted, width, height, channel,
                                                references: channels.take(channel))
           end
           entropy.final_state!
         end
-
-        dc_width = Num.ceil_div(Num.ceil_div(frame_width, 8), group_dim)
-        dc_group_dim = group_dim * 8
-        dc_groups.times do |group|
-          x = (group % dc_width) * dc_group_dim
-          y = (group / dc_width) * dc_group_dim
-          selected = (first_group_channel...shapes.length).filter_map do |channel|
-            shift = shifts[channel].min
-            next unless shift >= 3
-
-            section_shape(shapes[channel], shifts[channel], channel, x, y, dc_group_dim)
-          end
-          decode_group_section!(parsed.sections.fetch(1 + group), state,
-                                channels, selected, 1 + dc_groups + group, metadata)
-        end
-        group_start = 2 + dc_groups
-        group_count = groups_x * groups_y
-        frame.passes.count.times do |pass|
-          min_shift, max_shift = pass_shift_range(frame.passes, pass)
-          group_count.times do |group|
-            x = (group % groups_x) * group_dim
-            y = (group / groups_x) * group_dim
-            stream_id = 1 + (3 * dc_groups) + 17 + (group_count * pass) + group
-            selected = (first_group_channel...shapes.length).filter_map do |channel|
-              shift = shifts[channel].min
-              next unless shift.between?(min_shift, max_shift)
-
-              section_shape(shapes[channel], shifts[channel], channel, x, y, group_dim)
-            end
-            section = parsed.sections.fetch(group_start + (group_count * pass) + group)
-            decode_group_section!(section, state, channels, selected, stream_id, metadata)
-          end
-        end
-        global_header.transforms.reverse_each do |transform|
-          inverse_transform!(channels, transform, global_header.weighted, metadata)
-        end
-        convert_float!(channels, metadata.bit_depth)
-        image = Image.new(width: frame_width, height: frame_height, channels:, metadata:)
-        image = render_image(image, frame, dequant, parsed.transform_data) if render
-        Features::Patches.apply(image.channels, patches, references, metadata)
-        image
+        GroupedState.new(state:, header:, channels:, shapes:, original_shapes:, shifts:,
+                         first_group_channel:, group_dim:, metadata:)
       end
-      private_class_method :decode_grouped
+
+      def decode_grouped_dc!(reader, grouped, group_index:, groups_x:, stream_id:)
+        size = grouped.group_dim * 8
+        decode_grouped_bracket!(reader, grouped, group_index:, groups_x:, size:,
+                                                 min_shift: 3, max_shift: 1000, stream_id:)
+      end
+
+      def decode_grouped_pass!(reader, grouped, passes, pass_index:, group_index:, groups_x:, stream_id:)
+        min_shift, max_shift = pass_shift_range(passes, pass_index)
+        decode_grouped_bracket!(reader, grouped, group_index:, groups_x:, size: grouped.group_dim,
+                                                 min_shift:, max_shift:, stream_id:)
+      end
+
+      def finish_grouped_stream(grouped)
+        grouped.header.transforms.reverse_each do |transform|
+          inverse_transform!(grouped.channels, transform, grouped.header.weighted, grouped.metadata)
+        end
+        unless grouped.channels.map { [_1.width, _1.height] } == grouped.original_shapes
+          raise CorruptError, "modular transforms changed the requested stream shape"
+        end
+
+        grouped.channels
+      end
 
       def inverse_transforms!(channels, header, metadata)
         header.transforms.reverse_each do |transform|
@@ -133,6 +147,8 @@ module JXL
         target_y = y >> vshift
         width = [size >> hshift, shape[0] - target_x].min
         height = [size >> vshift, shape[1] - target_y].min
+        return if width <= 0 || height <= 0
+
         [channel, target_x, target_y, width, height]
       end
       private_class_method :section_shape
@@ -152,10 +168,23 @@ module JXL
       end
       private_class_method :pass_shift_range
 
-      def decode_group_section!(data, state, channels, selected, stream_id, metadata)
+      def decode_grouped_bracket!(reader, grouped, group_index:, groups_x:, size:,
+                                  min_shift:, max_shift:, stream_id:)
+        x = (group_index % groups_x) * size
+        y = (group_index / groups_x) * size
+        selected = (grouped.first_group_channel...grouped.shapes.length).filter_map do |channel|
+          shift = grouped.shifts[channel].min
+          next unless shift.between?(min_shift, max_shift)
+
+          section_shape(grouped.shapes[channel], grouped.shifts[channel], channel, x, y, size)
+        end
+        decode_group_section!(reader, grouped.state, grouped.channels, selected, stream_id, grouped.metadata)
+      end
+      private_class_method :decode_grouped_bracket!
+
+      def decode_group_section!(reader, state, channels, selected, stream_id, metadata)
         return if selected.empty?
 
-        reader = Bit::Reader.new(data)
         shapes = selected.map { |(_, _, _, width, height)| [width, height] }
         decoded = Stream.decode(reader, shapes, state:, stream_id:, metadata:).channels
         selected.zip(decoded).each do |(channel, x, y, _, _), plane|

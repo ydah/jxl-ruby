@@ -7,12 +7,13 @@ module JXL
     HFPass = Data.define(:orders, :entropy)
     HFGlobal = Data.define(:histogram_count, :passes) do
       def self.read(reader, frame, lf_global, lf_groups, metadata: nil)
-        dc_groups = Num.ceil_div(frame.blocks_width, 256) * Num.ceil_div(frame.blocks_height, 256)
+        group_dim = 128 << frame.group_size_shift
+        dc_groups = Num.ceil_div(frame.blocks_width, group_dim) * Num.ceil_div(frame.blocks_height, group_dim)
         lf_global.dequant.read_matrices!(
           reader, state: lf_global.modular_state, metadata:, stream_base: 1 + (3 * dc_groups)
         )
 
-        group_count = Num.ceil_div(frame.encoded_width, 256) * Num.ceil_div(frame.encoded_height, 256)
+        group_count = Num.ceil_div(frame.encoded_width, group_dim) * Num.ceil_div(frame.encoded_height, group_dim)
         histogram_count = 1 + reader.read((group_count - 1).bit_length)
         used = lf_groups.flat_map(&:used_strategies).uniq
         passes = Array.new(frame.passes.count) do

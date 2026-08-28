@@ -5,16 +5,21 @@ module JXL
     LFGroup = Data.define(:dc, :quant_dc, :strategies, :strategy_first, :quant_field, :sharpness,
                           :ytox_map, :ytob_map, :used_strategies, :x, :y) do
       def self.read(reader, frame, metadata, global, group_index: 0, group_count: 1, dc_frame: nil)
-        groups_x = Num.ceil_div(frame.blocks_width, 256)
-        x = (group_index % groups_x) * 256
-        y = (group_index / groups_x) * 256
-        width = [256, frame.blocks_width - x].min
-        height = [256, frame.blocks_height - y].min
+        group_dim = 128 << frame.group_size_shift
+        groups_x = Num.ceil_div(frame.blocks_width, group_dim)
+        x = (group_index % groups_x) * group_dim
+        y = (group_index / groups_x) * group_dim
+        width = [group_dim, frame.blocks_width - x].min
+        height = [group_dim, frame.blocks_height - y].min
         dc, quant_dc = if frame.flags.anybits?(32)
                          dc_from_frame(dc_frame, frame, width, height, x, y)
                        else
                          read_dc(reader, frame, metadata, global, group_index, width, height)
                        end
+        if global.modular_group
+          Modular::Decoder.decode_grouped_dc!(reader, global.modular_group,
+                                              group_index:, groups_x:, stream_id: 1 + group_count + group_index)
+        end
         stream_id = 1 + (2 * group_count) + group_index
         metadata_result = read_metadata(reader, width, height, metadata, global.modular_state, stream_id)
         build(dc, quant_dc, metadata_result.channels, width, height, x, y)

@@ -48,17 +48,28 @@ module JXL
         blocks = decode_blocks(decoder, frame, lf_global.block_context_map, lf_group,
                                pass.orders, context_offset, frame.passes.shifts.fetch(pass_index), group_index)
         decoder.final_state!
+        if lf_global.modular_group
+          group_dim = 128 << frame.group_size_shift
+          groups_x = Num.ceil_div(frame.encoded_width, group_dim)
+          dc_groups = Num.ceil_div(frame.blocks_width, group_dim) * Num.ceil_div(frame.blocks_height, group_dim)
+          group_count = groups_x * Num.ceil_div(frame.encoded_height, group_dim)
+          stream_id = 1 + (3 * dc_groups) + 17 + (group_count * pass_index) + group_index
+          Modular::Decoder.decode_grouped_pass!(reader, lf_global.modular_group, frame.passes,
+                                                pass_index:, group_index:, groups_x:, stream_id:)
+        end
         new(blocks:)
       end
 
       def self.decode_blocks(decoder, frame, context_map, lf_group, orders, context_offset, shift, group_index)
         frame_width = frame.blocks_width
         frame_height = frame.blocks_height
-        groups_x = Num.ceil_div(frame.encoded_width, 256)
-        x0 = (group_index % groups_x) * 32
-        y0 = (group_index / groups_x) * 32
-        width = [32, frame_width - x0].min
-        height = [32, frame_height - y0].min
+        group_dim = 128 << frame.group_size_shift
+        groups_x = Num.ceil_div(frame.encoded_width, group_dim)
+        block_group_dim = group_dim / 8
+        x0 = (group_index % groups_x) * block_group_dim
+        y0 = (group_index / groups_x) * block_group_dim
+        width = [block_group_dim, frame_width - x0].min
+        height = [block_group_dim, frame_height - y0].min
         nonzeros = frame.chroma_subsampling.map do |hshift, vshift|
           Plane.new(width >> hshift, height >> vshift)
         end

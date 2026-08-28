@@ -49,6 +49,16 @@ RSpec.describe JXL::VarDCT::Reconstructor do
     expect([image.width, image.height, image.channels.length]).to eq([1280, 1600, 3])
   end
 
+  it "decodes grouped VarDCT alpha channels" do
+    path = "/private/tmp/jxl-conformance/testcases/alpha_premultiplied/input.jxl"
+    skip "legacy conformance corpus is unavailable" unless File.file?(path)
+
+    image = JXL.decode(File.binread(path))
+
+    expect([image.width, image.height, image.channels.length]).to eq([1024, 1024, 4])
+    expect(image.extra_channels.map { [_1.width, _1.height] }).to eq([[1024, 1024]])
+  end
+
   it "reconstructs each small transform from a DC coefficient" do
     [0, 1, 2, 3, 12, 13, 14, 15, 16, 17].each do |id|
       strategy = JXL::VarDCT::AcStrategy[id]

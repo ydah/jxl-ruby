@@ -3,7 +3,7 @@
 module JXL
   module VarDCT
     LFGlobal = Data.define(:dequant, :quantizer, :block_context_map, :chroma_from_luma,
-                           :modular_state, :extra_channels, :noise, :patches, :splines) do
+                           :modular_state, :modular_group, :extra_channels, :noise, :patches, :splines) do
       def self.read(reader, frame, metadata = nil, references: [])
         patches = if frame.flags.anybits?(2)
                     Features::Patches.read(reader, frame.encoded_width, frame.encoded_height,
@@ -24,11 +24,19 @@ module JXL
                  else
                    []
                  end
-        extra_channels = Modular::Stream.decode(
-          reader, shapes, state: modular_state, stream_id: 0, metadata:
-        ).channels
+        shifts = frame.extra_channel_upsampling.first(shapes.length).map do |upsampling|
+          shift = upsampling.bit_length - frame.upsampling.bit_length
+          [shift, shift]
+        end
+        modular_group = unless shapes.empty?
+                          Modular::Decoder.read_grouped_stream(
+                            reader, shapes, state: modular_state, metadata:,
+                                            group_dim: 128 << frame.group_size_shift, shifts:
+                          )
+                        end
+        extra_channels = modular_group&.channels || []
         new(dequant:, quantizer:, block_context_map:, chroma_from_luma:, modular_state:,
-            extra_channels:, noise:, patches:, splines:)
+            modular_group:, extra_channels:, noise:, patches:, splines:)
       end
     end
   end
