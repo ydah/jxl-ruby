@@ -23,8 +23,26 @@ RSpec.describe JXL::VarDCT::Reconstructor do
     skip "conformance corpus is unavailable" unless File.file?(path)
 
     image = JXL.decode(File.binread(path))
-    expect([image.width, image.height, image.channels.length]).to eq([200, 200, 3])
+    expect([image.width, image.height, image.channels.length]).to eq([200, 200, 1])
     expect(image.channels.flat_map(&:data)).to all(be_between(-0.1, 1.1))
+  end
+
+  it "decodes a raw JPEG quantization table" do
+    path = "/private/tmp/jxl-conformance/testcases/grayscale_jpeg/input.jxl"
+    skip "conformance corpus is unavailable" unless File.file?(path)
+
+    image = JXL.decode(File.binread(path))
+
+    expect([image.width, image.height, image.num_color_channels]).to eq([200, 200, 1])
+  end
+
+  it "decodes subsampled YCbCr" do
+    path = "/private/tmp/jxl-conformance/testcases/cafe/input.jxl"
+    skip "conformance corpus is unavailable" unless File.file?(path)
+
+    image = JXL.decode(File.binread(path))
+
+    expect([image.width, image.height, image.channels.length]).to eq([1280, 1600, 3])
   end
 
   it "reconstructs each small transform from a DC coefficient" do

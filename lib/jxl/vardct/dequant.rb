@@ -18,6 +18,7 @@ module JXL
 
       def initialize(dc = DEFAULT_DC)
         @dc = dc
+        @tables = nil
       end
 
       def self.read_dc(reader)
@@ -35,7 +36,32 @@ module JXL
         table = STRATEGY_TABLE.fetch(strategy.id)
         channel_length = TABLE_LENGTHS.fetch(table) / 3
         offset = TABLE_OFFSETS.fetch(table) + (channel * channel_length)
-        self.class.default_tables.slice(offset, channel_length)
+        (@tables || self.class.default_tables).slice(offset, channel_length)
+      end
+
+      def read_matrices!(reader, state:, metadata:, stream_base:)
+        return self if Bit::Field.read_bool(reader)
+
+        @tables = self.class.default_tables.dup
+        TABLE_WIDTHS.each_index do |table|
+          mode = reader.read(3)
+          next if mode.zero?
+          raise UnsupportedFeatureError, "parametric VarDCT quantization matrix" unless mode == 7
+
+          denominator = Bit::Field.f16(reader)
+          raise CorruptError, "invalid raw quantization denominator" unless denominator.positive?
+
+          width = TABLE_WIDTHS[table] * 8
+          height = TABLE_HEIGHTS[table] * 8
+          result = Modular::Stream.decode(
+            reader, Array.new(3) { [width, height] }, state:, stream_id: stream_base + table, metadata:
+          )
+          values = result.channels.flat_map(&:data)
+          raise CorruptError, "invalid raw quantization matrix" unless values.all?(&:positive?)
+
+          @tables[TABLE_OFFSETS[table], TABLE_LENGTHS[table]] = values.map { _1 * denominator }
+        end
+        self
       end
 
       def self.default_tables

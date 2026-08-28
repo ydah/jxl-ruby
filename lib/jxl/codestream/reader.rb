@@ -56,7 +56,7 @@ module JXL
         width = frame.encoded_width
         height = frame.encoded_height
         groups = Num.ceil_div(width, group_dim) * Num.ceil_div(height, group_dim)
-        dc_groups = Num.ceil_div(Num.ceil_div(width, 8), group_dim) * Num.ceil_div(Num.ceil_div(height, 8), group_dim)
+        dc_groups = Num.ceil_div(frame.blocks_width, group_dim) * Num.ceil_div(frame.blocks_height, group_dim)
         return 1 if groups == 1 && frame.passes.count.eql?(1)
 
         2 + dc_groups + (groups * frame.passes.count)

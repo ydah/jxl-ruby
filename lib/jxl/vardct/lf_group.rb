@@ -5,37 +5,50 @@ module JXL
     LFGroup = Data.define(:dc, :quant_dc, :strategies, :strategy_first, :quant_field, :sharpness,
                           :ytox_map, :ytob_map, :used_strategies) do
       def self.read(reader, frame, metadata, global)
-        width = Num.ceil_div(frame.encoded_width, 8)
-        height = Num.ceil_div(frame.encoded_height, 8)
+        width = frame.blocks_width
+        height = frame.blocks_height
         extra_precision = reader.read(2)
-        dc_result = Modular::Stream.decode(reader, Array.new(3) { [width, height] },
+        shifts = [frame.chroma_subsampling[1], frame.chroma_subsampling[0], frame.chroma_subsampling[2]]
+        shapes = shifts.map { |hshift, vshift| [width >> hshift, height >> vshift] }
+        dc_result = Modular::Stream.decode(reader, shapes,
                                            state: global.modular_state, stream_id: 1, metadata:)
-        dc, quant_dc = dequantize_dc(dc_result.channels, global, extra_precision)
+        dc, quant_dc = dequantize_dc(dc_result.channels, global, extra_precision, frame)
         metadata_result = read_metadata(reader, width, height, metadata, global.modular_state)
         build(dc, quant_dc, metadata_result.channels, width, height)
       end
 
-      def self.dequantize_dc(channels, global, extra_precision)
+      def self.dequantize_dc(channels, global, extra_precision, frame)
         steps = global.quantizer.dc_steps(global.dequant).map { _1 / (1 << extra_precision) }
         factors = global.chroma_from_luma.dc_factors
-        output = Array.new(3) { Plane.new(channels[0].width, channels[0].height) }
+        output = [channels[1], channels[0], channels[2]].map { Plane.new(_1.width, _1.height) }
+        unless frame.max_hshift.zero? && frame.max_vshift.zero?
+          channels[0].data.each_index { |index| output[1].data[index] = channels[0].data[index] * steps[1] }
+          channels[1].data.each_index { |index| output[0].data[index] = channels[1].data[index] * steps[0] }
+          channels[2].data.each_index { |index| output[2].data[index] = channels[2].data[index] * steps[2] }
+          return [output, dc_contexts(channels, global.block_context_map, frame)]
+        end
+
         channels[0].data.length.times do |index|
           y = channels[0].data[index] * steps[1]
           output[1].data[index] = y
           output[0].data[index] = (channels[1].data[index] * steps[0]) + (y * factors[0])
           output[2].data[index] = (channels[2].data[index] * steps[2]) + (y * factors[2])
         end
-        [output, dc_contexts(channels, global.block_context_map)]
+        [output, dc_contexts(channels, global.block_context_map, frame)]
       end
       private_class_method :dequantize_dc
 
-      def self.dc_contexts(channels, map)
+      def self.dc_contexts(channels, map, frame)
         plane = Plane.new(channels[0].width, channels[0].height)
         return plane if map.num_dc_contexts == 1
 
         plane.data.length.times do |index|
+          x = index % plane.width
+          y = index / plane.width
           buckets = [channels[1], channels[0], channels[2]].each_with_index.map do |channel, c|
-            map.dc_thresholds[c].count { channel.data[index] > _1 }
+            hshift, vshift = frame.chroma_subsampling[c]
+            value = channel[x >> hshift, y >> vshift]
+            map.dc_thresholds[c].count { value > _1 }
           end
           plane.data[index] = (((buckets[0] * (map.dc_thresholds[2].length + 1)) + buckets[2]) *
                                (map.dc_thresholds[1].length + 1)) + buckets[1]

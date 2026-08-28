@@ -9,14 +9,23 @@ module JXL
       module_function
 
       def reconstruct(frame, global, lf_group, pass_group, quant_biases: QUANT_BIASES)
-        width = Num.ceil_div(frame.encoded_width, 8) * 8
-        height = Num.ceil_div(frame.encoded_height, 8) * 8
-        output = Array.new(3) { Plane.new(width, height) }
+        width = frame.blocks_width * 8
+        height = frame.blocks_height * 8
+        output = frame.chroma_subsampling.map { |hshift, vshift| Plane.new(width >> hshift, height >> vshift) }
         pass_group.blocks.each do |block|
           pixels = reconstruct_block(frame, global, lf_group, block, quant_biases)
-          pixels.each_with_index { |channel, c| blit!(channel, output[c], block.x * 8, block.y * 8) }
+          pixels.each_with_index do |channel, c|
+            hshift, vshift = frame.chroma_subsampling[c]
+            next unless block.x.nobits?((1 << hshift) - 1) && block.y.nobits?((1 << vshift) - 1)
+
+            blit!(channel, output[c], (block.x >> hshift) * 8, (block.y >> vshift) * 8)
+          end
         end
-        output.map { crop(_1, frame.encoded_width, frame.encoded_height) }
+        output.each_with_index.map do |plane, channel|
+          hshift, vshift = frame.chroma_subsampling[channel]
+          crop(plane, Num.ceil_div(frame.encoded_width, 1 << hshift),
+               Num.ceil_div(frame.encoded_height, 1 << vshift))
+        end
       end
 
       def reconstruct_block(frame, global, lf_group, block, quant_biases)
@@ -189,8 +198,13 @@ module JXL
             adjust_bias(value, channel, quant_biases) * matrix[index] * scale * channel_scales[channel]
           end
         end
-        add_ac_correlation!(values, global.chroma_from_luma, lf_group, block)
-        3.times { |channel| add_dc!(values[channel], lf_group.dc[channel], block) }
+        if frame.max_hshift.zero? && frame.max_vshift.zero?
+          add_ac_correlation!(values, global.chroma_from_luma, lf_group, block)
+        end
+        3.times do |channel|
+          hshift, vshift = frame.chroma_subsampling[channel]
+          add_dc!(values[channel], lf_group.dc[channel], block, hshift, vshift)
+        end
         values
       end
       private_class_method :dequantize
@@ -215,15 +229,17 @@ module JXL
       end
       private_class_method :add_ac_correlation!
 
-      def add_dc!(coefficients, dc, block)
+      def add_dc!(coefficients, dc, block, hshift = 0, vshift = 0)
         strategy = block.strategy
+        block_x = block.x >> hshift
+        block_y = block.y >> vshift
         if strategy.blocks_x == 1 && strategy.blocks_y == 1
-          coefficients[0] = dc[block.x, block.y]
+          coefficients[0] = dc[block_x, block_y]
           return
         end
 
         samples = Array.new(strategy.blocks_x * strategy.blocks_y) do |index|
-          dc[block.x + (index % strategy.blocks_x), block.y + (index / strategy.blocks_x)]
+          dc[block_x + (index % strategy.blocks_x), block_y + (index / strategy.blocks_x)]
         end
         low = JXL::DCT.dct2d(samples, strategy.blocks_x, strategy.blocks_y)
         strategy.blocks_y.times do |fy|

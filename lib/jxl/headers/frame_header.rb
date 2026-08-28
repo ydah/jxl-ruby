@@ -12,13 +12,17 @@ module JXL
     LoopFilter = Data.define(:gaborish, :gaborish_weights, :epf_iterations, :epf_sharpness,
                              :epf_channel_scale, :epf_zero_flush, :epf_quant_mul,
                              :epf_sigma_scale, :epf_border_sad_mul, :epf_sigma_for_modular)
-    FrameHeader = Data.define(:type, :encoding, :flags, :colour_transform, :upsampling,
+    FrameHeader = Data.define(:type, :encoding, :flags, :colour_transform, :chroma_subsampling, :upsampling,
                               :extra_channel_upsampling, :group_size_shift, :x_qm_scale, :b_qm_scale,
                               :passes, :dc_level, :origin_x, :origin_y, :width, :height, :blend,
                               :extra_channel_blends, :duration, :timecode, :last, :save_as_reference,
                               :save_before_colour_transform, :name, :loop_filter) do
       def encoded_width = Num.ceil_div(width, upsampling << (3 * dc_level))
       def encoded_height = Num.ceil_div(height, upsampling << (3 * dc_level))
+      def blocks_width = Num.ceil_div(encoded_width, 8 << max_hshift) << max_hshift
+      def blocks_height = Num.ceil_div(encoded_height, 8 << max_vshift) << max_vshift
+      def max_hshift = chroma_subsampling.map(&:first).max
+      def max_vshift = chroma_subsampling.map(&:last).max
 
       def self.read(reader, metadata:, image_width:, image_height:)
         return defaults(metadata, image_width, image_height) if Bit::Field.read_bool(reader)
@@ -41,7 +45,11 @@ module JXL
                            else
                              (Bit::Field.read_bool(reader) ? :ycbcr : :none)
                            end
-        reader.read(6) if colour_transform == :ycbcr && flags.nobits?(32)
+        chroma_subsampling = if colour_transform == :ycbcr && flags.nobits?(32)
+                               read_chroma_subsampling(reader)
+                             else
+                               Array.new(3) { [0, 0] }
+                             end
         upsampling = flags.nobits?(32) ? Bit::Field.u32(reader, *FRAME_UPSAMPLING_DISTRIBUTION) : 1
         extra_upsampling = flags.nobits?(32) ? read_extra_upsampling(reader, metadata, upsampling) : []
         group_shift = encoding == :modular ? reader.read(2) : 1
@@ -49,10 +57,21 @@ module JXL
         b_qm = encoding == :vardct && colour_transform == :xyb ? reader.read(3) : 2
         passes = type == 2 ? default_passes : read_passes(reader)
         dc_level = type == 1 ? Bit::Field.u32(reader, *[1, 2, 3, 4].map { |value| Bit::Field.val(value) }) : 0
-        { type:, encoding:, flags:, colour_transform:, upsampling:, extra_channel_upsampling: extra_upsampling,
+        { type:, encoding:, flags:, colour_transform:, chroma_subsampling:, upsampling:,
+          extra_channel_upsampling: extra_upsampling,
           group_size_shift: group_shift, x_qm_scale: x_qm, b_qm_scale: b_qm, passes:, dc_level: }
       end
       private_class_method :read_core
+
+      def self.read_chroma_subsampling(reader)
+        raw_h = [0, 1, 1, 0]
+        raw_v = [0, 1, 0, 1]
+        modes = Array.new(3) { reader.read(2) }
+        max_h = modes.map { raw_h[_1] }.max
+        max_v = modes.map { raw_v[_1] }.max
+        modes.map { |mode| [max_h - raw_h[mode], max_v - raw_v[mode]] }
+      end
+      private_class_method :read_chroma_subsampling
 
       def self.read_extra_upsampling(reader, metadata, colour_upsampling)
         metadata.extra_channels.map do |channel|
@@ -218,6 +237,7 @@ module JXL
 
       def self.defaults(metadata, width, height)
         new(type: 0, encoding: :vardct, flags: 0, colour_transform: metadata.xyb_encoded ? :xyb : :none,
+            chroma_subsampling: Array.new(3) { [0, 0] },
             upsampling: 1, extra_channel_upsampling: Array.new(metadata.extra_channels.length, 1),
             group_size_shift: 1, x_qm_scale: 3, b_qm_scale: 2, passes: default_passes,
             dc_level: 0, origin_x: 0, origin_y: 0, width:, height:, blend: default_blend,

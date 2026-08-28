@@ -6,8 +6,11 @@ module JXL
                           Bit::Field.val(0), Bit::Field.bits(13)].freeze
     HFPass = Data.define(:orders, :entropy)
     HFGlobal = Data.define(:histogram_count, :passes) do
-      def self.read(reader, frame, lf_global, lf_groups)
-        raise UnsupportedFeatureError, "custom VarDCT quantization matrices" unless Bit::Field.read_bool(reader)
+      def self.read(reader, frame, lf_global, lf_groups, metadata: nil)
+        dc_groups = Num.ceil_div(frame.blocks_width, 256) * Num.ceil_div(frame.blocks_height, 256)
+        lf_global.dequant.read_matrices!(
+          reader, state: lf_global.modular_state, metadata:, stream_base: 1 + (3 * dc_groups)
+        )
 
         group_count = Num.ceil_div(frame.encoded_width, 256) * Num.ceil_div(frame.encoded_height, 256)
         histogram_count = 1 + reader.read((group_count - 1).bit_length)

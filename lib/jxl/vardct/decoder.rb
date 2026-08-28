@@ -24,6 +24,9 @@ module JXL
         channels = Features::Upsampling.apply(channels, parsed.frame_header, parsed.transform_data)
         channels = Features::Noise.apply(channels, global.noise, global.chroma_from_luma)
         channels = convert_colour(channels, parsed)
+        if parsed.basic_info.metadata.colour_encoding.colour_space == 1
+          channels = [channels.first] + channels.last(parsed.basic_info.metadata.extra_channels.length)
+        end
         channels.map! { crop(_1, parsed.frame_header.width, parsed.frame_header.height) }
         Image.new(width: parsed.frame_header.width, height: parsed.frame_header.height,
                   channels:, metadata: parsed.basic_info.metadata)
@@ -34,7 +37,7 @@ module JXL
         reader = Bit::Reader.new(parsed.sections.first)
         global = LFGlobal.read(reader, frame, parsed.basic_info.metadata, references:)
         lf = LFGroup.read(reader, frame, parsed.basic_info.metadata, global)
-        hf = HFGlobal.read(reader, frame, global, [lf])
+        hf = HFGlobal.read(reader, frame, global, [lf], metadata: parsed.basic_info.metadata)
         [global, lf, PassGroup.read(reader, frame, global, lf, hf)]
       end
       private_class_method :read_single_section
@@ -46,7 +49,7 @@ module JXL
 
         global = LFGlobal.read(section_reader(parsed, 0), frame, parsed.basic_info.metadata, references:)
         lf = LFGroup.read(section_reader(parsed, 1), frame, parsed.basic_info.metadata, global)
-        hf = HFGlobal.read(section_reader(parsed, 2), frame, global, [lf])
+        hf = HFGlobal.read(section_reader(parsed, 2), frame, global, [lf], metadata: parsed.basic_info.metadata)
         count = Num.ceil_div(frame.encoded_width, 256) * Num.ceil_div(frame.encoded_height, 256)
         blocks = count.times.flat_map do |group|
           reader = section_reader(parsed, 3 + group)
@@ -57,8 +60,7 @@ module JXL
       private_class_method :read_grouped_sections
 
       def dc_group_count(frame)
-        Num.ceil_div(Num.ceil_div(frame.encoded_width, 8), 256) *
-          Num.ceil_div(Num.ceil_div(frame.encoded_height, 8), 256)
+        Num.ceil_div(frame.blocks_width, 256) * Num.ceil_div(frame.blocks_height, 256)
       end
       private_class_method :dc_group_count
 
@@ -67,6 +69,7 @@ module JXL
 
       def convert_colour(channels, parsed)
         frame = parsed.frame_header
+        return Color::YCbCr.to_rgb(channels, frame) if frame.colour_transform == :ycbcr
         return channels unless frame.colour_transform == :xyb
 
         opsin = parsed.transform_data.opsin

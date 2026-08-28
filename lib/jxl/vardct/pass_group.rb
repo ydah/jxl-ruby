@@ -32,14 +32,16 @@ module JXL
       end
 
       def self.decode_blocks(decoder, frame, context_map, lf_group, orders, context_offset, shift, group_index)
-        frame_width = Num.ceil_div(frame.encoded_width, 8)
-        frame_height = Num.ceil_div(frame.encoded_height, 8)
+        frame_width = frame.blocks_width
+        frame_height = frame.blocks_height
         groups_x = Num.ceil_div(frame.encoded_width, 256)
         x0 = (group_index % groups_x) * 32
         y0 = (group_index / groups_x) * 32
         width = [32, frame_width - x0].min
         height = [32, frame_height - y0].min
-        nonzeros = Array.new(3) { Plane.new(width, height) }
+        nonzeros = frame.chroma_subsampling.map do |hshift, vshift|
+          Plane.new(width >> hshift, height >> vshift)
+        end
         blocks = []
         height.times do |y|
           width.times do |x|
@@ -50,8 +52,11 @@ module JXL
             strategy = lf_group.strategies[(absolute_y * frame_width) + absolute_x]
             coefficients = Array.new(3) { Array.new(strategy.coefficient_count, 0) }
             [1, 0, 2].each do |channel|
+              hshift, vshift = frame.chroma_subsampling[channel]
+              next unless absolute_x.nobits?((1 << hshift) - 1) && absolute_y.nobits?((1 << vshift) - 1)
+
               decode_channel!(decoder, context_map, lf_group, nonzeros[channel], coefficients[channel],
-                              orders.fetch([strategy.order, channel]), strategy, channel, x, y,
+                              orders.fetch([strategy.order, channel]), strategy, channel, x >> hshift, y >> vshift,
                               absolute_x, absolute_y, context_offset, shift)
             end
             blocks << QuantizedBlock.new(x: absolute_x, y: absolute_y, strategy:, coefficients:)
