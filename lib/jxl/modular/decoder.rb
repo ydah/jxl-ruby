@@ -40,7 +40,7 @@ module JXL
         end
         convert_float!(channels, metadata.bit_depth)
         image = Image.new(width: frame_width, height: frame_height, channels:, metadata:)
-        image = render_image(image, frame, dequant) if render
+        image = render_image(image, frame, dequant, parsed.transform_data) if render
         Features::Patches.apply(image.channels, patches, references, metadata)
         image
       end
@@ -116,7 +116,7 @@ module JXL
         end
         convert_float!(channels, metadata.bit_depth)
         image = Image.new(width: frame_width, height: frame_height, channels:, metadata:)
-        image = render_image(image, frame, dequant) if render
+        image = render_image(image, frame, dequant, parsed.transform_data) if render
         Features::Patches.apply(image.channels, patches, references, metadata)
         image
       end
@@ -225,7 +225,7 @@ module JXL
       end
       private_class_method :read_patches
 
-      def render_image(image, frame, dequant)
+      def render_image(image, frame, dequant, transform_data)
         source = image.channels
         colour_count = colour_channels(image.metadata, frame)
         output = if frame.colour_transform == :xyb
@@ -246,8 +246,9 @@ module JXL
         filtered = (colour_count == 1 ? Array.new(3, output.first) : output) + extras
         filtered = Filter::Gaborish.apply(filtered, frame.loop_filter)
         filtered = Filter::EPF.apply_modular(filtered, frame.loop_filter)
+        filtered = Features::Upsampling.apply(filtered, frame, transform_data)
         filtered = [filtered.first] + filtered.drop(3) if colour_count == 1
-        image.with(channels: filtered)
+        image.with(width: frame.width, height: frame.height, channels: filtered)
       end
       private_class_method :render_image
 

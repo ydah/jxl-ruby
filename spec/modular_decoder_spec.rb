@@ -1,6 +1,23 @@
 # frozen_string_literal: true
 
 RSpec.describe JXL::Modular::Decoder do
+  it "upsamples a rendered grayscale frame" do
+    metadata = JXL::Headers::ImageMetadata.defaults.with(
+      colour_encoding: JXL::Headers::ImageMetadata.defaults.colour_encoding.with(colour_space: 1),
+      xyb_encoded: false
+    )
+    frame = JXL::Headers::FrameHeader.send(:defaults, metadata, 2, 2).with(
+      encoding: :modular, colour_transform: :none, upsampling: 2, width: 2, height: 2
+    )
+    image = JXL::Image.new(width: 1, height: 1, channels: [JXL::Plane.new(1, 1, 128)], metadata:)
+    dequant = JXL::VarDCT::Dequant.new
+    transform = JXL::Headers::CustomTransform::TransformData.new(opsin: nil, weights: Array.new(3))
+
+    output = described_class.send(:render_image, image, frame, dequant, transform)
+    expect([output.width, output.height, output.channels.length, output.channels.first.data.length])
+      .to eq([2, 2, 1, 4])
+  end
+
   it "decodes the alpha_triangles modular frame" do
     path = "/private/tmp/jxl-conformance/testcases/alpha_triangles/input.jxl"
     skip "conformance checkout unavailable" unless File.exist?(path)
