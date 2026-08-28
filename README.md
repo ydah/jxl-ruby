@@ -1,90 +1,222 @@
-# jxl
+<h1 align="center">jxl</h1>
 
-`jxl` is a JPEG XL decoder and lossless Modular encoder written in Ruby without native extensions.
+<p align="center">
+  <strong>A Pure Ruby JPEG XL decoder and lossless Modular encoder</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/ydah/jxl-ruby/actions/workflows/main.yml"><img src="https://github.com/ydah/jxl-ruby/actions/workflows/main.yml/badge.svg" alt="Ruby"></a>
+  <img src="https://img.shields.io/badge/ruby-%3E%3D%203.2-ruby.svg" alt="Ruby Version">
+  <img src="https://img.shields.io/badge/native%20extensions-none-319e8c.svg" alt="No Native Extensions">
+  <img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License">
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> ·
+  <a href="#installation">Installation</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="#decoding">Decoding</a> ·
+  <a href="#encoding">Encoding</a> ·
+  <a href="#development">Development</a>
+</p>
+
+---
+
+`jxl` implements JPEG XL decoding and lossless Modular encoding entirely in Ruby. It supports Level 5 raw
+codestreams and containers without calling libjxl, FFI, or native extensions.
+
+## Features
+
+- Raw JPEG XL codestreams and `jxlc`/`jxlp` containers
+- Modular and VarDCT decoding, including progressive frames
+- Animation, blending, reference frames, and all EXIF orientations
+- Gaborish, EPF, upsampling, patches, splines, and noise
+- Alpha, Black/CMYK, SpotColor, Depth, and other extra channels
+- XYB, YCbCr, standard transfer functions, and embedded ICC profiles
+- PNG, PPM/PGM, PAM, PFM, PGX, and multi-frame NPY output
+- Packed RGBA8, RGBA16, and binary32 pixel output
+- Lossless RGB Modular encoding compatible with libjxl
+- Input, pixel-count, and decoded-memory limits
 
 ## Installation
 
-```sh
+Add the gem to your application:
+
+```bash
 bundle add jxl
 ```
 
-Ruby 3.2 or newer is required. YJIT is recommended for large images.
+Or install it directly:
 
-## Decode
+```bash
+gem install jxl
+```
+
+### Requirements
+
+- Ruby 3.2 or newer
+- YJIT is recommended for large images
+
+## Quick Start
+
+Decode a JPEG XL image and write it as PNG:
 
 ```ruby
 require "jxl"
 
-image = JXL.decode(File.binread("input.jxl"), max_pixels: 100_000_000)
+image = JXL.decode(File.binread("input.jxl"))
 File.binwrite("output.png", JXL::IO::PNG.dump(image))
 ```
 
-`JXL.decode` accepts `pixel_format`, `color_space`, `desired_scale`, `max_pixels`, `max_memory`, `strict`,
-`apply_orientation`, and `render_spot_colors`. Packed pixel data is available through `Image#to_rgba8`,
-`#to_rgba16`, and `#to_float`; `pixel_format` validates the requested format for API compatibility.
-Output writers support PNG, PPM/PGM, PAM, PFM, grayscale PGX, and multi-frame NPY.
+Encode an image as a lossless Modular codestream:
 
-For incremental input, use `JXL::Decoder#feed`, drain `#next_event`, and call `#finish` at end of input.
+```ruby
+encoded = JXL.encode(image, bits_per_sample: 8)
+File.binwrite("output.jxl", encoded)
+```
+
+The command-line tools provide the same basic workflow:
+
+```bash
+djxl input.jxl output.png
+cjxl input.png output.jxl
+jxlinfo input.jxl
+```
+
+## Decoding
+
+### API
+
+```ruby
+image = JXL.decode(
+  File.binread("input.jxl"),
+  color_space: :srgb,
+  max_pixels: 100_000_000,
+  max_memory: 2 << 30
+)
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `pixel_format` | `:native` | Validates `:native`, `:rgba8`, `:rgba16`, or `:float32` compatibility |
+| `color_space` | `:original` | Returns `:original`, `:srgb`, or `:linear_srgb` colour values |
+| `desired_scale` | `1` | Downsamples the returned image by `1`, `2`, `4`, or `8` |
+| `max_pixels` | `100_000_000` | Rejects images exceeding the pixel limit |
+| `max_memory` | `2 GiB` | Rejects input whose decoded-memory estimate exceeds the limit |
+| `strict` | `true` | Rejects non-finite decoded samples when enabled |
+| `apply_orientation` | `true` | Applies the image orientation to decoded pixels |
+| `render_spot_colors` | `true` | Composites spot-colour channels into the colour image |
+
+Read metadata without decoding pixels:
+
+```ruby
+info = JXL.info(File.binread("input.jxl"))
+puts "#{info.width}x#{info.height}"
+```
+
+Access native planes, extra channels, animation frames, or packed pixels from the decoded image:
+
+```ruby
+image.channels
+image.extra_channels
+image.frames
+image.to_rgba8
+image.to_rgba16
+image.to_float
+```
+
+### Incremental Input
+
+`JXL::Decoder` accepts compressed input in chunks and emits subscribed events:
 
 ```ruby
 decoder = JXL::Decoder.new.subscribe(:basic_info, :frame, :full_image)
-File.open("input.jxl", "rb") { |file| decoder.feed(chunk) while (chunk = file.read(65_536)) }
+
+File.open("input.jxl", "rb") do |file|
+  decoder.feed(chunk) while (chunk = file.read(65_536))
+end
+
 decoder.finish
-loop do
-  event = decoder.next_event
-  break if event.nil? || event.type == :full_image
+
+while (event = decoder.next_event)
+  puts event.type
 end
 ```
 
-The command-line decoder is also available:
+The event decoder can expose metadata before the complete input arrives, but currently buffers the full compressed
+image before emitting frame pixels.
 
-```sh
-djxl input.jxl output.png
-```
+### Output Formats
 
-## Encode
+| Format | Writer | Notes |
+|--------|--------|-------|
+| PNG | `JXL::IO::PNG` | 8-bit output with ICC profile |
+| PPM/PGM | `JXL::IO::PPM` | Binary RGB or grayscale |
+| PAM | `JXL::IO::PAM` | Supports alpha |
+| PFM | `JXL::IO::PFM` | Floating-point RGB or grayscale |
+| PGX | `JXL::IO::PGX` | Big-endian grayscale |
+| NPY | `JXL::IO::NPY` | Floating-point, multi-frame capable |
+
+## Encoding
 
 The encoder writes lossless RGB Modular codestreams using RCT6, a Gradient predictor, and prefix entropy coding.
 
 ```ruby
 bytes = JXL.encode(image, bits_per_sample: 8)
-File.binwrite("output.jxl", bytes)
 ```
 
-The CLI accepts binary PPM/PGM and non-interlaced 8-bit PNG input:
+The `cjxl` command accepts binary PPM/PGM and non-interlaced 8-bit PNG input:
 
-```sh
+```bash
 cjxl input.png output.jxl
 ```
 
+Encoded output round-trips through both this gem and libjxl. Lossy VarDCT encoding and JPEG recompression are not
+part of the version 1.0 encoder.
+
+## Compatibility
+
+Version 1.0 passes all 23 cases in the current upstream Level 5 conformance manifest in lax pixel mode. The 20
+mandatory cases that do not require optional JPEG bitstream reconstruction also pass the official strict checks,
+including metadata and original ICC validation.
+
+The following optional features are not currently implemented:
+
+- JPEG bitstream reconstruction from `jbrd`
+- Brotli-compressed `brob` metadata
+- Preview rendering
+
+`strict: false` only replaces non-finite decoded samples. Structural corruption continues to raise `JXL::Error`.
+
 ## Development
 
-```sh
+Install dependencies and run the default test and lint tasks:
+
+```bash
+bundle install
 bundle exec rake
+```
+
+Additional checks:
+
+```bash
 bundle exec rake fuzz:truncate
+bundle exec rake fuzz:bitflip
+bundle exec rake fuzz:box
 bundle exec rake bench
 ```
 
-Set `JXL_CONFORMANCE_CASES` to the conformance suite's `main_level5.txt` to enable full reference comparisons.
+Set `JXL_CONFORMANCE_CASES` to the conformance suite's `main_level5.txt` to enable RSpec reference comparisons.
 After running the official conformance runner with `--results`, print its measured results with:
 
-```sh
+```bash
 JXL_CONFORMANCE_RESULTS=results.json bundle exec rake conformance:report
 ```
 
-## Support
+## Contributing
 
-Version 1.0 decodes Level 5 raw codestreams and `jxlc`/`jxlp` containers, including Modular and VarDCT,
-progressive frames, animation and blending, all transform strategies, restoration filters, image features,
-extra channels, orientation, standardized transfer functions, and embedded ICC profiles. The lossless encoder
-writes RGB Modular codestreams that round-trip through this gem and libjxl.
-
-The current upstream Level 5 conformance manifest has 23 cases; all 23 pass the official runner in lax pixel
-mode. JPEG bitstream reconstruction from `jbrd` and Brotli-compressed `brob` metadata are optional next-version
-features. Preview rendering is not exposed, the event decoder buffers the complete compressed image before
-emitting frame pixels, and `strict: false` only replaces non-finite decoded samples; structural corruption still
-raises `JXL::Error`.
+Bug reports and pull requests are welcome at https://github.com/ydah/jxl-ruby.
 
 ## License
 
-MIT
+Released under the [MIT License](LICENSE.txt).
