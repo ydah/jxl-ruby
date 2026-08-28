@@ -25,4 +25,14 @@ RSpec.describe JXL::Decoder do
   it "enforces its compressed-input memory budget" do
     expect { described_class.new(max_memory: 2).feed("abc") }.to raise_error(JXL::ResourceLimitError)
   end
+
+  it "reports truncated frames as codec errors" do
+    image = JXL::Image.new(width: 1, height: 1, channels: Array.new(3) { JXL::Plane.new(1, 1) },
+                           metadata: JXL::Headers::ImageMetadata.defaults)
+    encoded = JXL.encode(image)
+
+    encoded.bytesize.times do |length|
+      expect { JXL.decode(encoded.byteslice(0, length)) }.to raise_error(JXL::Error)
+    end
+  end
 end

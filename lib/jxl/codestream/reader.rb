@@ -28,6 +28,8 @@ module JXL
         offset = 2 + bits.byte_position
         frames = []
         loop do
+          raise TruncatedError, "missing frame header" if offset > @stream.bytesize
+
           frame_bits = Bit::Reader.new(@stream, offset)
           frame = Headers::FrameHeader.read(frame_bits, metadata:, image_width: size.width, image_height: size.height)
           toc = Frame::TOC.read(frame_bits, toc_entries(frame))
