@@ -5,17 +5,22 @@ module JXL
     module Decoder
       module_function
 
-      def decode(parsed)
+      def decode(parsed, references: [])
         unless parsed.frame_header.passes.count.eql?(1)
           raise UnsupportedFeatureError, "multi-pass VarDCT frame decoding"
         end
 
-        global, lf, pass = parsed.sections.one? ? read_single_section(parsed) : read_grouped_sections(parsed)
+        global, lf, pass = if parsed.sections.one?
+                             read_single_section(parsed, references)
+                           else
+                             read_grouped_sections(parsed, references)
+                           end
         channels = Reconstructor.reconstruct(parsed.frame_header, global, lf, pass,
                                              quant_biases: parsed.transform_data.opsin.quant_biases)
         channels.concat(normalize_extra_channels(global.extra_channels, parsed.basic_info.metadata))
         channels = Filter::Gaborish.apply(channels, parsed.frame_header.loop_filter)
         channels = Filter::EPF.apply(channels, parsed.frame_header.loop_filter, global, lf)
+        channels = Features::Patches.apply(channels, global.patches, references, parsed.basic_info.metadata)
         channels = Features::Upsampling.apply(channels, parsed.frame_header, parsed.transform_data)
         channels = Features::Noise.apply(channels, global.noise, global.chroma_from_luma)
         channels = convert_colour(channels, parsed)
@@ -24,22 +29,22 @@ module JXL
                   channels:, metadata: parsed.basic_info.metadata)
       end
 
-      def read_single_section(parsed)
+      def read_single_section(parsed, references)
         frame = parsed.frame_header
         reader = Bit::Reader.new(parsed.sections.first)
-        global = LFGlobal.read(reader, frame, parsed.basic_info.metadata)
+        global = LFGlobal.read(reader, frame, parsed.basic_info.metadata, references:)
         lf = LFGroup.read(reader, frame, parsed.basic_info.metadata, global)
         hf = HFGlobal.read(reader, frame, global, [lf])
         [global, lf, PassGroup.read(reader, frame, global, lf, hf)]
       end
       private_class_method :read_single_section
 
-      def read_grouped_sections(parsed)
+      def read_grouped_sections(parsed, references)
         frame = parsed.frame_header
         dc_groups = dc_group_count(frame)
         raise UnsupportedFeatureError, "multiple VarDCT DC groups" unless dc_groups == 1
 
-        global = LFGlobal.read(section_reader(parsed, 0), frame, parsed.basic_info.metadata)
+        global = LFGlobal.read(section_reader(parsed, 0), frame, parsed.basic_info.metadata, references:)
         lf = LFGroup.read(section_reader(parsed, 1), frame, parsed.basic_info.metadata, global)
         hf = HFGlobal.read(section_reader(parsed, 2), frame, global, [lf])
         count = Num.ceil_div(frame.encoded_width, 256) * Num.ceil_div(frame.encoded_height, 256)

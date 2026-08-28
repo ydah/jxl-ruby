@@ -42,6 +42,7 @@ require_relative "jxl/filter/gaborish"
 require_relative "jxl/filter/epf"
 require_relative "jxl/features/upsampling"
 require_relative "jxl/features/noise"
+require_relative "jxl/features/patches"
 require_relative "jxl/vardct/decoder"
 require_relative "jxl/headers/size_header"
 require_relative "jxl/headers/bit_depth"
@@ -59,9 +60,34 @@ module JXL
   def info(data, **) = BasicInfo.read(data, **)
 
   def decode(data, **)
-    parsed = Codestream::Reader.new(data, **).read_headers
-    return VarDCT::Decoder.decode(parsed) if parsed.frame_header.encoding == :vardct
-
-    Modular::Decoder.decode(data, **)
+    frames = Codestream::Reader.new(data, **).read_all_headers
+    references = Array.new(4)
+    output = nil
+    frames.each do |parsed|
+      frame = parsed.frame_header
+      image = if frame.encoding == :vardct
+                VarDCT::Decoder.decode(parsed, references:)
+              else
+                Modular::Decoder.decode_parsed(parsed, render: true, references:)
+              end
+      if frame.type == 2
+        references[frame.save_as_reference] = image
+      else
+        output = frame.encoding == :modular ? convert_modular_colour(image, parsed) : image
+      end
+    end
+    output || raise(CorruptError, "codestream has no display frame")
   end
+
+  def convert_modular_colour(image, parsed)
+    return image unless parsed.frame_header.colour_transform == :xyb
+
+    opsin = parsed.transform_data.opsin
+    channels = Color::Opsin.to_linear(image.channels, opsin,
+                                      intensity_target: image.metadata.tone_mapping.intensity_target)
+    encoding = image.metadata.colour_encoding
+    Color::Transfer.from_linear!(channels, encoding.transfer_function, gamma: encoding.gamma)
+    image.with(channels:)
+  end
+  private_class_method :convert_modular_colour
 end

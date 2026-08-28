@@ -9,15 +9,20 @@ module JXL
 
       def decode(data, max_pixels: 100_000_000)
         parsed = Codestream::Reader.new(data, max_pixels:).read_headers
+        decode_parsed(parsed)
+      end
+
+      def decode_parsed(parsed, render: false, references: [])
         frame = parsed.frame_header
         raise UnsupportedFeatureError, "VarDCT frame decoding" unless frame.encoding == :modular
         raise UnsupportedFeatureError, "multi-pass modular frame decoding" unless frame.passes.count == 1 # rubocop:disable Style/CollectionQuerying
 
         metadata = parsed.basic_info.metadata
-        return decode_grouped(parsed, metadata) unless parsed.sections.one?
+        return decode_grouped(parsed, metadata, render:, references:) unless parsed.sections.one?
 
         reader = Bit::Reader.new(parsed.sections.first)
-        read_dc_quantization(reader)
+        patches = read_patches(reader, frame, metadata, references)
+        dequant = VarDCT::Dequant.read_dc(reader)
         raise UnsupportedFeatureError, "frame without a global MA tree" unless Bit::Field.read_bool(reader)
 
         tree = MATree.read(reader, max_nodes: [1024 + (frame.width * frame.height / 4), 1 << 22].min)
@@ -36,10 +41,13 @@ module JXL
           inverse_transform!(channels, transform, header.weighted, metadata)
         end
         convert_float!(channels, metadata.bit_depth)
-        Image.new(width: frame.width, height: frame.height, channels:, metadata:)
+        image = Image.new(width: frame.width, height: frame.height, channels:, metadata:)
+        image = render_image(image, frame, dequant) if render
+        Features::Patches.apply(image.channels, patches, references, metadata)
+        image
       end
 
-      def decode_grouped(parsed, metadata)
+      def decode_grouped(parsed, metadata, render: false, references: [])
         frame = parsed.frame_header
         group_dim = 128 << frame.group_size_shift
         groups_x = Num.ceil_div(frame.width, group_dim)
@@ -48,7 +56,8 @@ module JXL
                     Num.ceil_div(Num.ceil_div(frame.height, 8), group_dim)
 
         global_reader = Bit::Reader.new(parsed.sections.first)
-        read_dc_quantization(global_reader)
+        patches = read_patches(global_reader, frame, metadata, references)
+        dequant = VarDCT::Dequant.read_dc(global_reader)
         raise UnsupportedFeatureError, "frame without a global MA tree" unless Bit::Field.read_bool(global_reader)
 
         tree = MATree.read(global_reader, max_nodes: [1024 + (frame.width * frame.height / 4), 1 << 22].min)
@@ -105,7 +114,10 @@ module JXL
           inverse_transform!(channels, transform, global_header.weighted, metadata)
         end
         convert_float!(channels, metadata.bit_depth)
-        Image.new(width: frame.width, height: frame.height, channels:, metadata:)
+        image = Image.new(width: frame.width, height: frame.height, channels:, metadata:)
+        image = render_image(image, frame, dequant) if render
+        Features::Patches.apply(image.channels, patches, references, metadata)
+        image
       end
       private_class_method :decode_grouped
 
@@ -132,24 +144,13 @@ module JXL
       end
       private_class_method :section_shape
 
-      def decode_group_section!(data, entropy, tree, weighted, channels, selected, stream_id, metadata)
+      def decode_group_section!(data, entropy, tree, _weighted, channels, selected, stream_id, metadata)
         return if selected.empty?
 
         reader = Bit::Reader.new(data)
-        header = GroupHeader.read(reader)
-        raise CorruptError, "missing global MA tree" unless header.use_global_tree
-        unless header.transforms.all? { _1.id.zero? }
-          raise UnsupportedFeatureError, "shape-changing group-local modular transforms"
-        end
-
-        decoder = entropy.fork(reader, distance_multiplier: selected.map { _1[3] }.max)
-        decoded = selected.each_with_index.map do |(_, _, _, width, height), local_channel|
-          decode_channel(decoder, tree, header.weighted || weighted, width, height, local_channel, stream_id)
-        end
-        decoder.final_state!
-        header.transforms.reverse_each do |transform|
-          inverse_transform!(decoded, transform, header.weighted, metadata)
-        end
+        shapes = selected.map { |(_, _, _, width, height)| [width, height] }
+        state = StreamState.new(tree:, entropy:)
+        decoded = Stream.decode(reader, shapes, state:, stream_id:, metadata:).channels
         selected.zip(decoded).each do |(channel, x, y, _, _), plane|
           blit!(plane, channels[channel], x, y)
         end
@@ -206,6 +207,45 @@ module JXL
         end
       end
       private_class_method :read_dc_quantization
+
+      def read_patches(reader, frame, metadata, references)
+        return unless frame.flags.anybits?(2)
+
+        Features::Patches.read(reader, frame.encoded_width, frame.encoded_height,
+                               metadata.extra_channels.length, references)
+      end
+      private_class_method :read_patches
+
+      def render_image(image, frame, dequant)
+        source = image.channels
+        output = if frame.colour_transform == :xyb
+                   Array.new(3) { Plane.new(image.width, image.height) }.tap do |planes|
+                     source[0].data.length.times do |index|
+                       planes[0].data[index] = source[1].data[index] * dequant.dc[0]
+                       planes[1].data[index] = source[0].data[index] * dequant.dc[1]
+                       planes[2].data[index] = (source[2].data[index] + source[0].data[index]) * dequant.dc[2]
+                     end
+                   end
+                 else
+                   normalize_integer(source.first(3), image.metadata.bit_depth)
+                 end
+        extras = source.drop(3).each_with_index.map do |plane, index|
+          depth = image.metadata.extra_channels[index].bit_depth
+          normalize_integer([plane], depth).first
+        end
+        image.with(channels: output + extras)
+      end
+      private_class_method :render_image
+
+      def normalize_integer(planes, depth)
+        return planes if depth.floating_point
+
+        scale = 1.0 / ((1 << depth.bits_per_sample) - 1)
+        planes.map do |plane|
+          Plane.new(plane.width, plane.height).tap { _1.data.replace(plane.data.map { |value| value * scale }) }
+        end
+      end
+      private_class_method :normalize_integer
 
       def inverse_transform!(channels, transform, weighted, metadata)
         if transform.id.zero?
