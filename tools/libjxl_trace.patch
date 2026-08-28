@@ -1,0 +1,30 @@
+diff --git a/lib/jxl/dec_bit_reader.h b/lib/jxl/dec_bit_reader.h
+index 25b2d16..1626333 100644
+--- a/lib/jxl/dec_bit_reader.h
++++ b/lib/jxl/dec_bit_reader.h
+@@ -10,6 +10,8 @@
+ // and switching to reading byte-aligned words.
+ 
+ #include <cstddef>
++#include <cstdio>
++#include <cstdlib>
+ #include <cstdint>
+ #include <cstring>  // memcpy
+ 
+@@ -148,6 +150,16 @@ class BitReader {
+     Refill();
+     const uint64_t bits = PeekBits(nbits);
+     Consume(nbits);
++#ifdef JXL_TRACE
++    static FILE* trace = [] {
++      const char* path = std::getenv("JXL_TRACE_FILE");
++      return path == nullptr ? nullptr : std::fopen(path, "w");
++    }();
++    if (trace != nullptr) {
++      std::fprintf(trace, "BR n=%zu val=%llu pos=%zu\n", nbits,
++                   static_cast<unsigned long long>(bits), TotalBitsConsumed());
++    }
++#endif
+     return bits;
+   }
+ 
