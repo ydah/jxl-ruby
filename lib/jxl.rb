@@ -108,8 +108,10 @@ module JXL
         end
         rendered = render_spot_colors ? Features::SpotColour.apply(composed) : composed
         output = apply_orientation ? Render::Orientation.apply(rendered) : rendered
-        displayed << Frame.new(planes: output.channels, duration: frame.duration, timecode: frame.timecode,
-                               name: frame.name, blend_info: frame.blend)
+        if !frame.duration.zero? || frame.last
+          displayed << Frame.new(planes: output.channels, duration: frame.duration, timecode: frame.timecode,
+                                 name: frame.name, blend_info: frame.blend)
+        end
       end
     end
     output ||= raise(CorruptError, "codestream has no display frame")

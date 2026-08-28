@@ -227,6 +227,7 @@ module JXL
 
       def render_image(image, frame, dequant)
         source = image.channels
+        colour_count = colour_channels(image.metadata, frame)
         output = if frame.colour_transform == :xyb
                    Array.new(3) { Plane.new(image.width, image.height) }.tap do |planes|
                      source[0].data.length.times do |index|
@@ -236,13 +237,17 @@ module JXL
                      end
                    end
                  else
-                   normalize_integer(source.first(3), image.metadata.bit_depth)
+                   normalize_integer(source.first(colour_count), image.metadata.bit_depth)
                  end
-        extras = source.drop(3).each_with_index.map do |plane, index|
+        extras = source.drop(colour_count).each_with_index.map do |plane, index|
           depth = image.metadata.extra_channels[index].bit_depth
           normalize_integer([plane], depth).first
         end
-        image.with(channels: output + extras)
+        filtered = (colour_count == 1 ? Array.new(3, output.first) : output) + extras
+        filtered = Filter::Gaborish.apply(filtered, frame.loop_filter)
+        filtered = Filter::EPF.apply_modular(filtered, frame.loop_filter)
+        filtered = [filtered.first] + filtered.drop(3) if colour_count == 1
+        image.with(channels: filtered)
       end
       private_class_method :render_image
 

@@ -16,14 +16,28 @@ module JXL
         return channels if loop_filter.epf_iterations.zero?
 
         sigma = sigma_map(loop_filter, global, lf_group)
+        apply_filter(channels, sigma, loop_filter)
+      end
+
+      def apply_modular(channels, loop_filter)
+        return channels if loop_filter.epf_iterations.zero?
+
+        sigma = Plane.new(Num.ceil_div(channels.first.width, 8), Num.ceil_div(channels.first.height, 8),
+                          INV_SIGMA_NUM / loop_filter.epf_sigma_for_modular)
+        apply_filter(channels, sigma, loop_filter)
+      end
+
+      def apply_filter(channels, sigma, loop_filter)
         output = channels
         output = filter(output, sigma, loop_filter, WIDE, PLUS, loop_filter.epf_sigma_scale[0]) \
           if loop_filter.epf_iterations >= 3
         output = filter(output, sigma, loop_filter, CROSS, PLUS, 1.0) if loop_filter.epf_iterations >= 1
-        output = filter(output, sigma, loop_filter, CROSS, [[0, 0]], loop_filter.epf_sigma_scale[1]) \
-          if loop_filter.epf_iterations >= 2
+        if loop_filter.epf_iterations >= 2
+          output = filter(output, sigma, loop_filter, CROSS, [[0, 0]], loop_filter.epf_sigma_scale[1])
+        end
         output
       end
+      private_class_method :apply_filter
 
       def sigma_map(loop_filter, global, lf_group)
         width = lf_group.quant_field.width

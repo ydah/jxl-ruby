@@ -33,4 +33,11 @@ RSpec.describe JXL::Filter::EPF do
     expect(sigma.data).to contain_exactly(sigma[0, 0], sigma[0, 0])
     expect(sigma[0, 0]).to be_negative
   end
+
+  it "uses the Modular sigma and leaves extra channels untouched" do
+    channels = Array.new(3) { JXL::Plane.new(8, 8, 0.25) } << JXL::Plane.new(8, 8, 0.75)
+    output = described_class.apply_modular(channels, loop_filter)
+    expect(output.first(3).flat_map(&:data)).to all(be_within(1e-15).of(0.25))
+    expect(output.last).to equal(channels.last)
+  end
 end
