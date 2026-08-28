@@ -28,16 +28,27 @@ Metrics/AbcSize:
   Exclude:
     - "lib/jxl/container/parser.rb"
     - "lib/jxl/headers/frame_header.rb"
+    - "lib/jxl/modular/decoder.rb"
+    - "lib/jxl/modular/predictor.rb"
 
 Metrics/CyclomaticComplexity:
   Exclude:
     - "lib/jxl/container/parser.rb"
     - "lib/jxl/headers/frame_header.rb"
+    - "lib/jxl/modular/decoder.rb"
+    - "lib/jxl/modular/predictor.rb"
 
 Metrics/PerceivedComplexity:
   Exclude:
     - "lib/jxl/container/parser.rb"
     - "lib/jxl/headers/frame_header.rb"
+    - "lib/jxl/modular/decoder.rb"
+    - "lib/jxl/modular/predictor.rb"
+
+Metrics/ParameterLists:
+  Exclude:
+    - "lib/jxl/modular/decoder.rb"
+    - "lib/jxl/modular/predictor.rb"
 
 Style/StringConcatenation:
   Enabled: false

@@ -17,6 +17,10 @@ require_relative "jxl/entropy/ans_distribution"
 require_relative "jxl/entropy/decoder"
 require_relative "jxl/entropy/icc_stream"
 require_relative "jxl/entropy/permutation"
+require_relative "jxl/modular/ma_tree"
+require_relative "jxl/modular/predictor"
+require_relative "jxl/modular/group_header"
+require_relative "jxl/modular/decoder"
 require_relative "jxl/headers/size_header"
 require_relative "jxl/headers/bit_depth"
 require_relative "jxl/headers/colour_encoding"
@@ -31,4 +35,5 @@ module JXL
   module_function
 
   def info(data, **) = BasicInfo.read(data, **)
+  def decode(data, **) = Modular::Decoder.decode(data, **)
 end

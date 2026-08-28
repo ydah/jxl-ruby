@@ -33,7 +33,7 @@ module JXL
         counts = Array.new(symbols.max + 1, 0)
         counts[symbols[0]] = reader.read(LOG_RANGE)
         counts[symbols[1]] = RANGE - counts[symbols[0]]
-        raise CorruptError, "empty histogram symbol" unless counts.all?(&:nonnegative?)
+        raise CorruptError, "empty histogram symbol" if counts.any?(&:negative?)
 
         counts
       end

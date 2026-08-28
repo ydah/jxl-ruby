@@ -1,0 +1,15 @@
+# frozen_string_literal: true
+
+RSpec.describe JXL::Modular::Decoder do
+  it "decodes the alpha_triangles modular frame" do
+    path = "/private/tmp/jxl-conformance/testcases/alpha_triangles/input.jxl"
+    skip "conformance checkout unavailable" unless File.exist?(path)
+
+    image = described_class.decode(File.binread(path), max_pixels: 2_000_000)
+    expect([image.width, image.height, image.channels.length]).to eq([1024, 1024, 4])
+    expect(image.channels.map { |plane| plane.data.minmax }).to eq([[-256, 767], [0, 511],
+                                                                    [-257, 767], [0, 511]])
+    expect(image.channels.map { |plane| plane[512, 0] }).to eq([0, 256, 511, 511])
+    expect(image.channels.map { |plane| plane[511, 511] }).to eq([255, 255, 255, 511])
+  end
+end

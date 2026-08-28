@@ -26,7 +26,8 @@ module JXL
 
       attr_reader :context_map
 
-      def self.read(reader, context_count, disallow_lz77: false, distance_multiplier: 0) # rubocop:disable Metrics/CyclomaticComplexity
+      # rubocop:disable-next Metrics/CyclomaticComplexity
+      def self.read(reader, context_count, disallow_lz77: false, distance_multiplier: 0, defer_state: false)
         raise ResourceLimitError, "too many entropy contexts" unless context_count.between?(1, 65_536)
 
         lz77 = read_lz77(reader)
@@ -42,17 +43,25 @@ module JXL
         codes = read_codes(reader, histogram_count, log_alphabet_size, prefix)
         distance_context = context_map.last
         lz77 = lz77.with(length_config:, distance_context:)
-        new(reader, context_map, configs, codes, prefix, lz77, distance_multiplier)
+        new(reader, context_map, configs, codes, prefix, lz77, distance_multiplier, defer_state)
       end
 
-      def initialize(reader, context_map, configs, codes, prefix, lz77, distance_multiplier) # rubocop:disable Metrics/ParameterLists
+      # rubocop:disable-next Metrics/ParameterLists
+      def initialize(reader, context_map, configs, codes, prefix, lz77, distance_multiplier, defer_state)
         @reader = reader
         @context_map = context_map
         @configs = configs
         @codes = codes
         @prefix = prefix
-        @state = prefix ? 0x13_0000 : reader.read(32)
         @lz77 = lz77
+        @default_distance_multiplier = distance_multiplier
+        start unless defer_state
+      end
+
+      def start(distance_multiplier: @default_distance_multiplier)
+        raise InternalError, "entropy decoder already started" if @started
+
+        @state = @prefix ? 0x13_0000 : @reader.read(32)
         @special_distances = if distance_multiplier.zero?
                                []
                              else
@@ -60,10 +69,14 @@ module JXL
                                  [x + (distance_multiplier * y), 1].max
                                end
                              end
-        initialize_window if lz77.enabled
+        initialize_window if @lz77.enabled
+        @started = true
+        self
       end
 
-      def read_uint(context) # rubocop:disable Metrics/CyclomaticComplexity
+      def read_uint(context) # rubocop:disable Metrics/CyclomaticComplexity,Metrics/PerceivedComplexity
+        raise InternalError, "entropy decoder has not started" unless @started
+
         max_context = context_map.length - (@lz77.enabled ? 2 : 1)
         raise CorruptError, "invalid entropy context" unless context.between?(0, max_context)
         return copy_symbol(context) if @copy_remaining&.positive?

@@ -2,7 +2,7 @@
 
 module JXL
   module Codestream
-    ParsedHeaders = Data.define(:basic_info, :frame_header, :toc)
+    ParsedHeaders = Data.define(:basic_info, :frame_header, :toc, :sections)
 
     class Reader
       def initialize(data, max_pixels: 100_000_000)
@@ -24,10 +24,17 @@ module JXL
 
         frame = Headers::FrameHeader.read(bits, metadata:, image_width: size.width, image_height: size.height)
         toc = Frame::TOC.read(bits, toc_entries(frame))
-        ParsedHeaders.new(basic_info: basic, frame_header: frame, toc:)
+        sections = read_sections(2 + bits.byte_position, toc)
+        ParsedHeaders.new(basic_info: basic, frame_header: frame, toc:, sections:)
       end
 
       private
+
+      def read_sections(start, toc)
+        raise TruncatedError, "frame sections are truncated" if start + toc.total_size > @stream.bytesize
+
+        toc.offsets.zip(toc.sizes).map { |offset, length| @stream.byteslice(start + offset, length) }
+      end
 
       def toc_entries(frame)
         group_dim = 128 << frame.group_size_shift
