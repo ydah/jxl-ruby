@@ -44,7 +44,6 @@ module JXL
         tree = MATree.read(reader, max_nodes: limit)
         [tree, Entropy::Decoder.read(reader, tree.leaf_count, defer_state: true)]
       end
-      private_class_method :code
     end
   end
 end

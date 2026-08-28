@@ -21,23 +21,13 @@ module JXL
         reader = Bit::Reader.new(parsed.sections.first)
         patches = read_patches(reader, frame, metadata, references)
         dequant = VarDCT::Dequant.read_dc(reader)
-        raise UnsupportedFeatureError, "frame without a global MA tree" unless Bit::Field.read_bool(reader)
-
         frame_width = frame.encoded_width
         frame_height = frame.encoded_height
-        tree = MATree.read(reader, max_nodes: [1024 + (frame_width * frame_height / 4), 1 << 22].min)
-        entropy = Entropy::Decoder.read(reader, tree.leaf_count, defer_state: true)
-        header = GroupHeader.read(reader)
-        raise CorruptError, "missing global MA tree" unless header.use_global_tree
-
+        max_nodes = [1024 + (frame_width * frame_height / 4), 1 << 22].min
+        state = Stream.read_global_state(reader, max_nodes:)
         count = colour_channels(metadata, frame) + metadata.extra_channels.length
-        shapes, = TransformOps.encoded_shapes(frame_width, frame_height, count, header.transforms)
-        entropy.start(distance_multiplier: shapes.map(&:first).max)
-        channels = decode_channels(entropy, tree, header.weighted, shapes, 0)
-        entropy.final_state!
-        header.transforms.reverse_each do |transform|
-          inverse_transform!(channels, transform, header.weighted, metadata)
-        end
+        shapes = Array.new(count) { [frame_width, frame_height] }
+        channels = Stream.decode(reader, shapes, state:, stream_id: 0, metadata:, max_nodes:).channels
         convert_float!(channels, metadata.bit_depth)
         image = Image.new(width: frame_width, height: frame_height, channels:, metadata:)
         image = render_image(image, frame, dequant, parsed.transform_data) if render
@@ -58,16 +48,14 @@ module JXL
         global_reader = Bit::Reader.new(parsed.sections.first)
         patches = read_patches(global_reader, frame, metadata, references)
         dequant = VarDCT::Dequant.read_dc(global_reader)
-        raise UnsupportedFeatureError, "frame without a global MA tree" unless Bit::Field.read_bool(global_reader)
-
-        tree = MATree.read(global_reader, max_nodes: [1024 + (frame_width * frame_height / 4), 1 << 22].min)
-        entropy = Entropy::Decoder.read(global_reader, tree.leaf_count, defer_state: true)
+        max_nodes = [1024 + (frame_width * frame_height / 4), 1 << 22].min
+        state = Stream.read_global_state(global_reader, max_nodes:)
         global_header = GroupHeader.read(global_reader)
-        raise CorruptError, "missing global MA tree" unless global_header.use_global_tree
 
         count = colour_channels(metadata, frame) + metadata.extra_channels.length
         shapes, meta_channels, shifts =
           TransformOps.encoded_shapes(frame_width, frame_height, count, global_header.transforms)
+        tree, entropy = Stream.code(global_reader, global_header, state, shapes, max_nodes)
         channels = shapes.map { |width, height| Plane.new(width, height) }
         first_group_channel = shapes.each_index.find do |channel|
           channel >= meta_channels && shapes[channel].any? { _1 > group_dim }
@@ -94,7 +82,7 @@ module JXL
 
             section_shape(shapes[channel], shifts[channel], channel, x, y, dc_group_dim)
           end
-          decode_group_section!(parsed.sections.fetch(1 + group), entropy, tree, global_header.weighted,
+          decode_group_section!(parsed.sections.fetch(1 + group), state,
                                 channels, selected, 1 + dc_groups + group, metadata)
         end
         group_start = 2 + dc_groups
@@ -108,7 +96,7 @@ module JXL
 
             section_shape(shapes[channel], shifts[channel], channel, x, y, group_dim)
           end
-          decode_group_section!(parsed.sections.fetch(group_start + group), entropy, tree, global_header.weighted,
+          decode_group_section!(parsed.sections.fetch(group_start + group), state,
                                 channels, selected, stream_id, metadata)
         end
         global_header.transforms.reverse_each do |transform|
@@ -146,12 +134,11 @@ module JXL
       end
       private_class_method :section_shape
 
-      def decode_group_section!(data, entropy, tree, _weighted, channels, selected, stream_id, metadata)
+      def decode_group_section!(data, state, channels, selected, stream_id, metadata)
         return if selected.empty?
 
         reader = Bit::Reader.new(data)
         shapes = selected.map { |(_, _, _, width, height)| [width, height] }
-        state = StreamState.new(tree:, entropy:)
         decoded = Stream.decode(reader, shapes, state:, stream_id:, metadata:).channels
         selected.zip(decoded).each do |(channel, x, y, _, _), plane|
           blit!(plane, channels[channel], x, y)
@@ -246,9 +233,14 @@ module JXL
         filtered = (colour_count == 1 ? Array.new(3, output.first) : output) + extras
         filtered = Filter::Gaborish.apply(filtered, frame.loop_filter)
         filtered = Filter::EPF.apply_modular(filtered, frame.loop_filter)
-        filtered = Features::Upsampling.apply(filtered, frame, transform_data)
+        filtered = Features::Upsampling.apply(filtered, frame, transform_data) unless frame.type == 1
         filtered = [filtered.first] + filtered.drop(3) if colour_count == 1
-        image.with(width: frame.width, height: frame.height, channels: filtered)
+        dimensions = if frame.type == 1
+                       { width: image.width, height: image.height }
+                     else
+                       { width: frame.width, height: frame.height }
+                     end
+        image.with(**dimensions, channels: filtered)
       end
       private_class_method :render_image
 
