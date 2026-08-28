@@ -4,6 +4,7 @@ require_relative "jxl/version"
 require_relative "jxl/errors"
 require_relative "jxl/num"
 require_relative "jxl/plane"
+require_relative "jxl/image"
 require_relative "jxl/trace"
 require_relative "jxl/io/npy"
 require_relative "jxl/dct"
@@ -65,6 +66,7 @@ module JXL
     frames = Codestream::Reader.new(data, **).read_all_headers
     references = Array.new(4)
     output = nil
+    displayed = []
     frames.each do |parsed|
       frame = parsed.frame_header
       raw = if frame.encoding == :vardct
@@ -76,14 +78,17 @@ module JXL
       if frame.type == 2
         references[frame.save_as_reference] = frame.save_before_colour_transform ? raw : image
       else
-        output = Render::Blender.compose(image, frame, references, parsed.basic_info.width, parsed.basic_info.height)
+        composed = Render::Blender.compose(image, frame, references, parsed.basic_info.width, parsed.basic_info.height)
+        output = apply_orientation ? Render::Orientation.apply(composed) : composed
+        displayed << Frame.new(planes: output.channels, duration: frame.duration, timecode: frame.timecode,
+                               name: frame.name, blend_info: frame.blend)
         if !frame.last && (frame.duration.zero? || !frame.save_as_reference.zero?)
-          references[frame.save_as_reference] = frame.save_before_colour_transform ? raw : output
+          references[frame.save_as_reference] = frame.save_before_colour_transform ? raw : composed
         end
       end
     end
     output ||= raise(CorruptError, "codestream has no display frame")
-    apply_orientation ? Render::Orientation.apply(output) : output
+    output.with(frames: displayed.freeze)
   end
 
   def convert_modular_colour(image, parsed)

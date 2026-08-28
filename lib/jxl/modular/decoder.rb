@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
 module JXL
-  Image = Data.define(:width, :height, :channels, :metadata)
-
   module Modular
     module Decoder
       module_function

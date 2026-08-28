@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module JXL
-  module Frame
+  class Frame
     TOC_DISTRIBUTIONS = [Bit::Field.bits(10), Bit::Field.bits_offset(14, 1024),
                          Bit::Field.bits_offset(22, 17_408), Bit::Field.bits_offset(30, 4_211_712)].freeze
 
