@@ -12,6 +12,10 @@ module JXL
       end
 
       def read_headers
+        read_all_headers.first
+      end
+
+      def read_all_headers
         bits = Bit::Reader.new(@stream, 2)
         size = Headers::SizeHeader.read(bits, max_pixels: @max_pixels)
         metadata = Headers::ImageMetadata.read(bits, max_pixels: @max_pixels)
@@ -21,11 +25,21 @@ module JXL
         Entropy::ICCStream.read(bits) if metadata.colour_encoding.want_icc
 
         bits.zero_pad_to_byte
+        offset = 2 + bits.byte_position
+        frames = []
+        loop do
+          frame_bits = Bit::Reader.new(@stream, offset)
+          frame = Headers::FrameHeader.read(frame_bits, metadata:, image_width: size.width, image_height: size.height)
+          toc = Frame::TOC.read(frame_bits, toc_entries(frame))
+          section_start = offset + frame_bits.byte_position
+          sections = read_sections(section_start, toc)
+          frames << ParsedHeaders.new(basic_info: basic, transform_data:, frame_header: frame, toc:, sections:)
+          break if frame.last
 
-        frame = Headers::FrameHeader.read(bits, metadata:, image_width: size.width, image_height: size.height)
-        toc = Frame::TOC.read(bits, toc_entries(frame))
-        sections = read_sections(2 + bits.byte_position, toc)
-        ParsedHeaders.new(basic_info: basic, transform_data:, frame_header: frame, toc:, sections:)
+          offset = section_start + toc.total_size
+          raise TruncatedError, "missing final frame" if offset >= @stream.bytesize
+        end
+        frames
       end
 
       private

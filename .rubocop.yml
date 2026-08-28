@@ -31,6 +31,7 @@ Metrics/ModuleLength:
 Metrics/AbcSize:
   Max: 30
   Exclude:
+    - "lib/jxl/codestream/reader.rb"
     - "lib/jxl/container/parser.rb"
     - "lib/jxl/headers/frame_header.rb"
     - "lib/jxl/modular/decoder.rb"
