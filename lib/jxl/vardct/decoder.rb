@@ -45,14 +45,17 @@ module JXL
       def read_grouped_sections(parsed, references)
         frame = parsed.frame_header
         dc_groups = dc_group_count(frame)
-        raise UnsupportedFeatureError, "multiple VarDCT DC groups" unless dc_groups == 1
-
         global = LFGlobal.read(section_reader(parsed, 0), frame, parsed.basic_info.metadata, references:)
-        lf = LFGroup.read(section_reader(parsed, 1), frame, parsed.basic_info.metadata, global)
-        hf = HFGlobal.read(section_reader(parsed, 2), frame, global, [lf], metadata: parsed.basic_info.metadata)
+        lf_groups = Array.new(dc_groups) do |group|
+          LFGroup.read(section_reader(parsed, 1 + group), frame, parsed.basic_info.metadata, global,
+                       group_index: group, group_count: dc_groups)
+        end
+        lf = LFGroup.merge(lf_groups, frame)
+        hf = HFGlobal.read(section_reader(parsed, 1 + dc_groups), frame, global, lf_groups,
+                           metadata: parsed.basic_info.metadata)
         count = Num.ceil_div(frame.encoded_width, 256) * Num.ceil_div(frame.encoded_height, 256)
         blocks = count.times.flat_map do |group|
-          reader = section_reader(parsed, 3 + group)
+          reader = section_reader(parsed, 2 + dc_groups + group)
           PassGroup.read(reader, frame, global, lf, hf, group_index: group).blocks
         end
         [global, lf, PassGroup.new(blocks:)]

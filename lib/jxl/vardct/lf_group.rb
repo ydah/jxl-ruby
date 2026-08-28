@@ -3,18 +3,22 @@
 module JXL
   module VarDCT
     LFGroup = Data.define(:dc, :quant_dc, :strategies, :strategy_first, :quant_field, :sharpness,
-                          :ytox_map, :ytob_map, :used_strategies) do
-      def self.read(reader, frame, metadata, global)
-        width = frame.blocks_width
-        height = frame.blocks_height
+                          :ytox_map, :ytob_map, :used_strategies, :x, :y) do
+      def self.read(reader, frame, metadata, global, group_index: 0, group_count: 1)
+        groups_x = Num.ceil_div(frame.blocks_width, 256)
+        x = (group_index % groups_x) * 256
+        y = (group_index / groups_x) * 256
+        width = [256, frame.blocks_width - x].min
+        height = [256, frame.blocks_height - y].min
         extra_precision = reader.read(2)
         shifts = [frame.chroma_subsampling[1], frame.chroma_subsampling[0], frame.chroma_subsampling[2]]
         shapes = shifts.map { |hshift, vshift| [width >> hshift, height >> vshift] }
         dc_result = Modular::Stream.decode(reader, shapes,
-                                           state: global.modular_state, stream_id: 1, metadata:)
+                                           state: global.modular_state, stream_id: 1 + group_index, metadata:)
         dc, quant_dc = dequantize_dc(dc_result.channels, global, extra_precision, frame)
-        metadata_result = read_metadata(reader, width, height, metadata, global.modular_state)
-        build(dc, quant_dc, metadata_result.channels, width, height)
+        stream_id = 1 + (2 * group_count) + group_index
+        metadata_result = read_metadata(reader, width, height, metadata, global.modular_state, stream_id)
+        build(dc, quant_dc, metadata_result.channels, width, height, x, y)
       end
 
       def self.dequantize_dc(channels, global, extra_precision, frame)
@@ -57,15 +61,15 @@ module JXL
       end
       private_class_method :dc_contexts
 
-      def self.read_metadata(reader, width, height, metadata, state)
+      def self.read_metadata(reader, width, height, metadata, state, stream_id)
         count = reader.read(((width * height) - 1).bit_length) + 1
         shapes = [[Num.ceil_div(width, 8), Num.ceil_div(height, 8)],
                   [Num.ceil_div(width, 8), Num.ceil_div(height, 8)], [count, 2], [width, height]]
-        Modular::Stream.decode(reader, shapes, state:, stream_id: 3, metadata:)
+        Modular::Stream.decode(reader, shapes, state:, stream_id:, metadata:)
       end
       private_class_method :read_metadata
 
-      def self.build(dc, quant_dc, channels, width, height)
+      def self.build(dc, quant_dc, channels, width, height, x = 0, y = 0)
         strategies = Array.new(width * height)
         strategy_first = Array.new(width * height, false)
         quant_field = Plane.new(width, height)
@@ -86,9 +90,53 @@ module JXL
 
         new(dc:, quant_dc:, strategies:, strategy_first:, quant_field:, sharpness: channels[3],
             ytox_map: channels[0], ytob_map: channels[1],
-            used_strategies: strategies.compact.map(&:id).uniq.sort.freeze)
+            used_strategies: strategies.compact.map(&:id).uniq.sort.freeze, x:, y:)
       end
       private_class_method :build
+
+      def self.merge(groups, frame)
+        return groups.first if groups.one?
+
+        width = frame.blocks_width
+        height = frame.blocks_height
+        dc = frame.chroma_subsampling.map do |hshift, vshift|
+          Plane.new(width >> hshift, height >> vshift)
+        end
+        quant_dc = Plane.new(width, height)
+        strategies = Array.new(width * height)
+        strategy_first = Array.new(width * height, false)
+        quant_field = Plane.new(width, height)
+        sharpness = Plane.new(width, height)
+        ytox_map = Plane.new(Num.ceil_div(width, 8), Num.ceil_div(height, 8))
+        ytob_map = Plane.new(ytox_map.width, ytox_map.height)
+        groups.each do |group|
+          group.dc.each_with_index do |plane, channel|
+            hshift, vshift = frame.chroma_subsampling[channel]
+            blit_plane!(plane, dc[channel], group.x >> hshift, group.y >> vshift)
+          end
+          blit_plane!(group.quant_dc, quant_dc, group.x, group.y)
+          blit_plane!(group.quant_field, quant_field, group.x, group.y)
+          blit_plane!(group.sharpness, sharpness, group.x, group.y)
+          blit_plane!(group.ytox_map, ytox_map, group.x / 8, group.y / 8)
+          blit_plane!(group.ytob_map, ytob_map, group.x / 8, group.y / 8)
+          group.strategies.each_with_index do |strategy, index|
+            local_x = index % group.quant_field.width
+            local_y = index / group.quant_field.width
+            target = ((group.y + local_y) * width) + group.x + local_x
+            strategies[target] = strategy
+            strategy_first[target] = group.strategy_first[index]
+          end
+        end
+        new(dc:, quant_dc:, strategies:, strategy_first:, quant_field:, sharpness:, ytox_map:, ytob_map:,
+            used_strategies: groups.flat_map(&:used_strategies).uniq.sort.freeze, x: 0, y: 0)
+      end
+
+      def self.blit_plane!(source, target, x, y)
+        source.height.times do |row|
+          target.data[((y + row) * target.width) + x, source.width] = source.data[row * source.width, source.width]
+        end
+      end
+      private_class_method :blit_plane!
 
       def self.place_strategy!(grid, width, height, x, y, strategy)
         if x + strategy.blocks_x > width || y + strategy.blocks_y > height

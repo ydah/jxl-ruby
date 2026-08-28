@@ -15,4 +15,20 @@ RSpec.describe JXL::VarDCT::LFGroup do
     expect(group.used_strategies).to include(0, 4, 6, 10)
     expect(reader.bits_read).to eq(4381)
   end
+
+  it "joins multiple DC groups into the frame grid" do
+    make_group = lambda do |value, y|
+      plane = JXL::Plane.new(2, 1, value)
+      described_class.new(dc: Array.new(3) { JXL::Plane.new(2, 1, value) }, quant_dc: plane,
+                          strategies: [nil, nil], strategy_first: [false, false], quant_field: plane,
+                          sharpness: plane, ytox_map: JXL::Plane.new(1, 1), ytob_map: JXL::Plane.new(1, 1),
+                          used_strategies: [], x: 0, y:)
+    end
+    frame = Struct.new(:blocks_width, :blocks_height, :chroma_subsampling).new(2, 2, Array.new(3) { [0, 0] })
+
+    merged = described_class.merge([make_group.call(3, 0), make_group.call(7, 1)], frame)
+
+    expect(merged.quant_field.data).to eq([3, 3, 7, 7])
+    expect(merged.dc.first.data).to eq([3, 3, 7, 7])
+  end
 end
