@@ -59,6 +59,7 @@ case File.extname(output).downcase
 when ".ppm", ".pgm" then File.binwrite(output, JXL::IO::PPM.dump(image))
 when ".pam" then File.binwrite(output, JXL::IO::PAM.dump(image))
 when ".pfm" then File.binwrite(output, JXL::IO::PFM.dump(image))
+when ".pgx" then File.binwrite(output, JXL::IO::PGX.dump(image))
 when ".png" then File.binwrite(output, JXL::IO::PNG.dump(image))
 when ".npy" then JXL::IO::NPY.dump_image(output, image)
 else abort "unsupported output extension: #{File.extname(output)}"

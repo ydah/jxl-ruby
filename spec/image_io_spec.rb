@@ -17,6 +17,15 @@ RSpec.describe "image writers" do
     expect(body.unpack("e*")).to eq([0.0, 0.5, 1.0])
   end
 
+  it "writes big-endian grayscale PGX pixels" do
+    gray_metadata = metadata.with(colour_encoding: metadata.colour_encoding.with(colour_space: 1))
+    gray = JXL::Image.new(width: 2, height: 1, channels: [JXL::Plane.new(2, 1).tap do |plane|
+      plane.data.replace([0.0, 1.0])
+    end], metadata: gray_metadata)
+
+    expect(JXL::IO::PGX.dump(gray)).to eq("PG ML + 8 2 1\n".b + [0, 255].pack("C*"))
+  end
+
   it "writes a PNG with the image profile" do
     png = JXL::IO::PNG.dump(image)
     offset = JXL::IO::PNG::SIGNATURE.bytesize
