@@ -12,7 +12,8 @@ module JXL
       def read(reader, width, height, extra_channels, references)
         decoder = Entropy::Decoder.read(reader, 10, distance_multiplier: 0)
         count = decoder.read_uint(0)
-        raise ResourceLimitError, "too many patch references" if count > 1024 + (width * height / 4)
+        limit = 1024 + (width * height / 4)
+        raise ResourceLimitError, "too many patch references" if count > limit
 
         ref_positions = []
         patches = []
@@ -31,14 +32,16 @@ module JXL
 
           reference = PatchReference.new(frame: ref, x:, y:, width: patch_width, height: patch_height)
           ref_positions << reference
-          read_positions(decoder, patches, reference, width, height, extra_channels)
+          read_positions(decoder, patches, reference, width, height, extra_channels, limit)
         end
         decoder.final_state!
         patches.freeze
       end
 
-      def read_positions(decoder, patches, reference, width, height, extra_channels)
+      def read_positions(decoder, patches, reference, width, height, extra_channels, limit)
         count = decoder.read_uint(7) + 1
+        raise ResourceLimitError, "too many patch positions" if patches.length + count > limit
+
         previous_x = previous_y = 0
         count.times do |index|
           x = index.zero? ? decoder.read_uint(4) : previous_x + Num.unpack_signed(decoder.read_uint(6))

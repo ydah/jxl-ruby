@@ -7,6 +7,16 @@ RSpec.describe JXL::Features::Patches do
     expect(value).to eq(0.75)
   end
 
+  it "rejects excessive patch positions before reading them" do
+    decoder = Object.new
+    decoder.define_singleton_method(:read_uint) { |_| 1024 }
+    reference = JXL::Features::PatchReference.new(frame: 0, x: 0, y: 0, width: 1, height: 1)
+
+    expect do
+      described_class.send(:read_positions, decoder, [], reference, 1, 1, 0, 1024)
+    end.to raise_error(JXL::ResourceLimitError, "too many patch positions")
+  end
+
   it "keeps the source alpha during alpha-weighted addition" do
     blend = JXL::Features::PatchBlend.new(mode: 6, alpha_channel: 0, clamp: false)
     value = described_class.blend_value(0.25, 0.5, blend, [0, 0, 0, 0.25], [0, 0, 0, 0.5], nil,
