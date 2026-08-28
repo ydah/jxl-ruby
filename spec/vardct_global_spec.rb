@@ -1,0 +1,30 @@
+# frozen_string_literal: true
+
+RSpec.describe "VarDCT global fields" do
+  def reader(bits)
+    bytes = Array.new((bits.length + 7) / 8, 0)
+    bits.each_with_index { |bit, index| bytes[index / 8] |= bit << (index % 8) }
+    JXL::Bit::Reader.new(bytes.pack("C*"))
+  end
+
+  it "uses the normative default DC weights" do
+    expect(JXL::VarDCT::Dequant.read_dc(reader([1])).dc).to eq([1.0 / 4096, 1.0 / 512, 1.0 / 256])
+  end
+
+  it "derives global and DC quantization scales" do
+    quantizer = JXL::VarDCT::Quantizer.new(global_scale: 8192, quant_dc: 16)
+    expect(quantizer.scale).to eq(0.125)
+    expect(quantizer.inverse_dc).to eq(0.5)
+    expect(quantizer.dc_steps(JXL::VarDCT::Dequant.new)).to eq([1.0 / 8192, 1.0 / 1024, 1.0 / 512])
+  end
+
+  it "maps default block contexts with channel swapping" do
+    map = JXL::VarDCT::BlockContextMap.read(reader([1]))
+    expect([map.context(0, 1, 0, 0), map.context(0, 1, 0, 1), map.context(0, 1, 0, 2)]).to eq([7, 0, 7])
+  end
+
+  it "uses the default chroma correlations" do
+    correlation = JXL::VarDCT::ChromaFromLuma.read_dc(reader([1]))
+    expect(correlation.dc_factors).to eq([0.0, 0.0, 1.0])
+  end
+end

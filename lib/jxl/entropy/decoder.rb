@@ -26,6 +26,8 @@ module JXL
 
       attr_reader :context_map
 
+      def self.decode_context_map(reader, count) = read_context_map(reader, count)
+
       # rubocop:disable-next Metrics/CyclomaticComplexity
       def self.read(reader, context_count, disallow_lz77: false, distance_multiplier: 0, defer_state: false)
         raise ResourceLimitError, "too many entropy contexts" unless context_count.between?(1, 65_536)
