@@ -9,7 +9,9 @@ module JXL
 
     Passes = Data.define(:count, :shifts, :downsamples, :last_passes)
     BlendInfo = Data.define(:mode, :alpha_channel, :clamp, :source)
-    LoopFilter = Data.define(:gaborish, :epf_iterations)
+    LoopFilter = Data.define(:gaborish, :gaborish_weights, :epf_iterations, :epf_sharpness,
+                             :epf_channel_scale, :epf_zero_flush, :epf_quant_mul,
+                             :epf_sigma_scale, :epf_border_sad_mul, :epf_sigma_for_modular)
     FrameHeader = Data.define(:type, :encoding, :flags, :colour_transform, :upsampling,
                               :extra_channel_upsampling, :group_size_shift, :x_qm_scale, :b_qm_scale,
                               :passes, :dc_level, :origin_x, :origin_y, :width, :height, :blend,
@@ -159,27 +161,57 @@ module JXL
       private_class_method :default_blend
 
       def self.read_loop_filter(reader, encoding)
-        return LoopFilter.new(gaborish: true, epf_iterations: 2) if Bit::Field.read_bool(reader)
+        return default_loop_filter if Bit::Field.read_bool(reader)
 
         gaborish = Bit::Field.read_bool(reader)
-        6.times { Bit::Field.f16(reader) } if gaborish && Bit::Field.read_bool(reader)
+        weights = if gaborish && Bit::Field.read_bool(reader)
+                    Array.new(3) { [Bit::Field.f16(reader), Bit::Field.f16(reader)] }
+                  else
+                    default_gaborish_weights
+                  end
         epf = reader.read(2)
-        read_epf_options(reader, encoding) if epf.positive?
+        options = epf.positive? ? read_epf_options(reader, encoding) : default_epf_options
         Bit::Field.skip_extensions(reader)
-        LoopFilter.new(gaborish:, epf_iterations: epf)
+        LoopFilter.new(gaborish:, gaborish_weights: weights, epf_iterations: epf, **options)
       end
       private_class_method :read_loop_filter
 
       def self.read_epf_options(reader, encoding)
-        8.times { Bit::Field.f16(reader) } if encoding == :vardct && Bit::Field.read_bool(reader)
-        5.times { Bit::Field.f16(reader) } if Bit::Field.read_bool(reader)
-        if Bit::Field.read_bool(reader)
-          Bit::Field.f16(reader) if encoding == :vardct
-          3.times { Bit::Field.f16(reader) }
+        values = default_epf_options
+        if encoding == :vardct && Bit::Field.read_bool(reader)
+          values[:epf_sharpness] = Array.new(8) { Bit::Field.f16(reader) }
         end
-        Bit::Field.f16(reader) if encoding == :modular
+        if Bit::Field.read_bool(reader)
+          values[:epf_channel_scale] = Array.new(3) { Bit::Field.f16(reader) }
+          values[:epf_zero_flush] = Array.new(2) { Bit::Field.f16(reader) }
+        end
+        if Bit::Field.read_bool(reader)
+          values[:epf_quant_mul] = Bit::Field.f16(reader) if encoding == :vardct
+          values[:epf_sigma_scale] = Array.new(2) { Bit::Field.f16(reader) }
+          values[:epf_border_sad_mul] = Bit::Field.f16(reader)
+        end
+        values[:epf_sigma_for_modular] = Bit::Field.f16(reader) if encoding == :modular
+        values
       end
       private_class_method :read_epf_options
+
+      def self.default_gaborish_weights
+        Array.new(3) { [1.1 * 0.104699568, 1.1 * 0.055680538] }
+      end
+      private_class_method :default_gaborish_weights
+
+      def self.default_epf_options
+        { epf_sharpness: Array.new(8) { |index| index / 7.0 }, epf_channel_scale: [40.0, 5.0, 3.5],
+          epf_zero_flush: [0.45, 0.6], epf_quant_mul: 0.46, epf_sigma_scale: [0.9, 6.5],
+          epf_border_sad_mul: 2.0 / 3, epf_sigma_for_modular: 1.0 }
+      end
+      private_class_method :default_epf_options
+
+      def self.default_loop_filter
+        LoopFilter.new(gaborish: true, gaborish_weights: default_gaborish_weights, epf_iterations: 2,
+                       **default_epf_options)
+      end
+      private_class_method :default_loop_filter
 
       def self.defaults(metadata, width, height)
         new(type: 0, encoding: :vardct, flags: 0, colour_transform: metadata.xyb_encoded ? :xyb : :none,
@@ -188,7 +220,7 @@ module JXL
             dc_level: 0, origin_x: 0, origin_y: 0, width:, height:, blend: default_blend,
             extra_channel_blends: Array.new(metadata.extra_channels.length) { default_blend }, duration: 0,
             timecode: 0, last: true, save_as_reference: 0, save_before_colour_transform: false,
-            name: "", loop_filter: LoopFilter.new(gaborish: true, epf_iterations: 2))
+            name: "", loop_filter: default_loop_filter)
       end
       private_class_method :defaults
     end

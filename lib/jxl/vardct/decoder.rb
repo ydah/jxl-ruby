@@ -13,6 +13,7 @@ module JXL
         global, lf, pass = parsed.sections.one? ? read_single_section(parsed) : read_grouped_sections(parsed)
         channels = Reconstructor.reconstruct(parsed.frame_header, global, lf, pass,
                                              quant_biases: parsed.transform_data.opsin.quant_biases)
+        channels = Filter::Gaborish.apply(channels, parsed.frame_header.loop_filter)
         channels = convert_colour(channels, parsed)
         Image.new(width: parsed.frame_header.width, height: parsed.frame_header.height,
                   channels:, metadata: parsed.basic_info.metadata)
