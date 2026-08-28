@@ -1,7 +1,6 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-require "benchmark"
 require_relative "../lib/jxl"
 
 root = ENV.fetch("JXL_CORPUS", "/private/tmp/jxl-conformance/testcases")
@@ -13,8 +12,9 @@ names.each do |name|
   next unless File.file?(path)
 
   data = File.binread(path)
-  image = nil
-  elapsed = Benchmark.realtime { image = JXL.decode(data) }
+  started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+  image = JXL.decode(data)
+  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
   rate = image.width * image.height / elapsed / 1_000_000.0
   puts format("%<name>-28s %<elapsed>8.3f %<rate>9.3f", name:, elapsed:, rate:)
 end

@@ -162,6 +162,7 @@ module JXL
       def decode_channel(entropy, tree, weighted_header, width, height, channel, group = 0, references: [])
         plane = Plane.new(width, height)
         weighted = Weighted.new(weighted_header, width) if tree.weighted?
+        references = [] unless tree.nodes.any? { !_1.leaf? && _1.property >= 16 }
         height.times do |y|
           previous_gradient = 0
           width.times do |x|
@@ -176,7 +177,13 @@ module JXL
             rescue Error => e
               raise e.class, "#{e.message} at channel #{channel}, pixel #{x},#{y}"
             end
-            prediction = leaf.predictor == 6 ? weighted_guess : Predictor.predict(leaf.predictor, plane, x, y)
+            prediction = if leaf.predictor.zero?
+                           0
+                         elsif leaf.predictor == 6
+                           weighted_guess
+                         else
+                           Predictor.predict(leaf.predictor, plane, x, y)
+                         end
             guess = prediction + leaf.offset
             plane[x, y] = Num.i32((residual * leaf.multiplier) + guess)
             weighted&.update(plane[x, y], x)
