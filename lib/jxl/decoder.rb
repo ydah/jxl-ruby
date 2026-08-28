@@ -18,6 +18,7 @@ module JXL
       @decoded = false
     end
 
+    # Selects which decoder events are queued.
     def subscribe(*events)
       unknown = events - EVENTS
       raise ArgumentError, "unknown decoder event: #{unknown.first}" unless unknown.empty?
@@ -26,6 +27,7 @@ module JXL
       self
     end
 
+    # Appends compressed input and emits any available metadata events.
     def feed(bytes)
       raise IOError, "decoder is finished" if @finished
       raise ArgumentError, "input must be a String" unless bytes.is_a?(String)
@@ -39,6 +41,7 @@ module JXL
       self
     end
 
+    # Marks input complete and emits frame and full-image events.
     def finish
       @finished = true
       return self if @decoded
@@ -48,6 +51,7 @@ module JXL
       self
     end
 
+    # Returns and removes the next subscribed event.
     def next_event = @events.shift
 
     private

@@ -20,7 +20,9 @@ File.binwrite("output.png", JXL::IO::PNG.dump(image))
 ```
 
 `JXL.decode` accepts `pixel_format`, `color_space`, `desired_scale`, `max_pixels`, `max_memory`, `strict`,
-`apply_orientation`, and `render_spot_colors`. Output writers support PNG, PPM/PGM, PAM, PFM, and NPY.
+`apply_orientation`, and `render_spot_colors`. Packed pixel data is available through `Image#to_rgba8`,
+`#to_rgba16`, and `#to_float`; `pixel_format` validates the requested format for API compatibility.
+Output writers support PNG, PPM/PGM, PAM, PFM, grayscale PGX, and multi-frame NPY.
 
 For incremental input, use `JXL::Decoder#feed`, drain `#next_event`, and call `#finish` at end of input.
 
@@ -69,6 +71,19 @@ After running the official conformance runner with `--results`, print its measur
 ```sh
 JXL_CONFORMANCE_RESULTS=results.json bundle exec rake conformance:report
 ```
+
+## Support
+
+Version 1.0 decodes Level 5 raw codestreams and `jxlc`/`jxlp` containers, including Modular and VarDCT,
+progressive frames, animation and blending, all transform strategies, restoration filters, image features,
+extra channels, orientation, standardized transfer functions, and embedded ICC profiles. The lossless encoder
+writes RGB Modular codestreams that round-trip through this gem and libjxl.
+
+The current upstream Level 5 conformance manifest has 23 cases; all 23 pass the official runner in lax pixel
+mode. JPEG bitstream reconstruction from `jbrd` and Brotli-compressed `brob` metadata are optional next-version
+features. Preview rendering is not exposed, the event decoder buffers the complete compressed image before
+emitting frame pixels, and `strict: false` only replaces non-finite decoded samples; structural corruption still
+raises `JXL::Error`.
 
 ## License
 

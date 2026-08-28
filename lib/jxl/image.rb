@@ -35,12 +35,15 @@ module JXL
     def extra_channels = channels.drop(num_color_channels)
     def color_encoding = metadata.colour_encoding
 
+    # Returns interleaved RGBA pixels with 8-bit unsigned samples.
     def to_rgba8 = interleaved_rgba.map { |value| (Num.clamp(value, 0.0, 1.0) * 255).round }.pack("C*")
 
+    # Returns little-endian interleaved RGBA pixels with 16-bit unsigned samples.
     def to_rgba16
       interleaved_rgba.map { |value| (Num.clamp(value, 0.0, 1.0) * 65_535).round }.pack("v*")
     end
 
+    # Returns little-endian interleaved RGBA pixels with binary32 samples.
     def to_float = interleaved_rgba.pack("e*")
 
     private

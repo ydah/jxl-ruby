@@ -74,10 +74,13 @@ require_relative "jxl/decoder"
 module JXL
   module_function
 
+  # Encodes an image as a lossless Modular JPEG XL codestream.
   def encode(image, **) = Encoder.new(image, **).encode
 
+  # Reads basic image metadata without decoding pixels.
   def info(data, **) = BasicInfo.read(data, **)
 
+  # Decodes a JPEG XL codestream or container into an Image.
   def decode(data, pixel_format: :native, color_space: :original, desired_scale: 1,
              max_pixels: 100_000_000, max_memory: 2 << 30, strict: true,
              apply_orientation: true, render_spot_colors: true) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/ParameterLists
