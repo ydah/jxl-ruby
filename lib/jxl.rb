@@ -67,6 +67,7 @@ require_relative "jxl/frame/toc"
 require_relative "jxl/basic_info"
 require_relative "jxl/codestream/reader"
 require_relative "jxl/encoder"
+require_relative "jxl/decoder"
 
 module JXL
   module_function
@@ -75,8 +76,12 @@ module JXL
 
   def info(data, **) = BasicInfo.read(data, **)
 
-  def decode(data, apply_orientation: true, render_spot_colors: true, **) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity
-    frames = Codestream::Reader.new(data, **).read_all_headers
+  def decode(data, pixel_format: :native, color_space: :original, desired_scale: 1,
+             max_pixels: 100_000_000, max_memory: 2 << 30, strict: true,
+             apply_orientation: true, render_spot_colors: true) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity,Metrics/ParameterLists
+    validate_options!(pixel_format, color_space, desired_scale)
+    frames = Codestream::Reader.new(data, max_pixels:).read_all_headers
+    enforce_memory_limit!(frames.first.basic_info, max_memory)
     references = Array.new(4)
     dc_frames = Array.new(4)
     output = nil
@@ -108,8 +113,75 @@ module JXL
     end
     output ||= raise(CorruptError, "codestream has no display frame")
     profile = frames.first.icc_profile || Color::ICCProfile.create(frames.first.basic_info.metadata.colour_encoding)
-    output.with(frames: displayed.freeze, icc_profile: profile)
+    output = output.with(frames: displayed.freeze, icc_profile: profile)
+    output = convert_output_colour(output, color_space)
+    output = downsample(output, desired_scale) unless desired_scale == 1
+    validate_samples!(output, strict)
   end
+
+  def validate_options!(pixel_format, color_space, desired_scale)
+    raise ArgumentError, "invalid pixel format" unless %i[native rgba8 rgba16 float32].include?(pixel_format)
+    raise ArgumentError, "invalid color space" unless %i[original srgb linear_srgb].include?(color_space)
+    raise ArgumentError, "invalid desired scale" unless [1, 2, 4, 8].include?(desired_scale)
+  end
+  private_class_method :validate_options!
+
+  def enforce_memory_limit!(basic, limit)
+    return unless limit
+
+    channels = 3 + basic.metadata.extra_channels.length
+    estimate = basic.width * basic.height * channels * 64
+    raise ResourceLimitError, "decoded image exceeds memory limit" if estimate > limit
+  end
+  private_class_method :enforce_memory_limit!
+
+  def convert_output_colour(image, target)
+    return image if target == :original
+
+    encoding = image.metadata.colour_encoding
+    unless encoding.primaries == 1 || encoding.colour_space == 1
+      raise UnsupportedFeatureError, "output gamut conversion"
+    end
+
+    channels = image.channels.map do |source|
+      Plane.new(source.width, source.height).tap { |plane| plane.data.replace(source.data) }
+    end
+    intensity = image.metadata.tone_mapping.intensity_target
+    Color::Transfer.to_linear!(channels, encoding.transfer_function, gamma: encoding.gamma,
+                                                                     intensity_target: intensity)
+    Color::Transfer.from_linear!(channels, 13) if target == :srgb
+    image.with(channels:)
+  end
+  private_class_method :convert_output_colour
+
+  def downsample(image, scale)
+    width = Num.ceil_div(image.width, scale)
+    height = Num.ceil_div(image.height, scale)
+    channels = image.channels.map do |source|
+      Plane.new(width, height).tap do |target|
+        height.times do |y|
+          width.times do |x|
+            target[x, y] = source[[x * scale, source.width - 1].min, [y * scale, source.height - 1].min]
+          end
+        end
+      end
+    end
+    image.with(width:, height:, channels:)
+  end
+  private_class_method :downsample
+
+  def validate_samples!(image, strict)
+    image.channels.each do |plane|
+      plane.data.map! do |value|
+        next value if value.finite?
+        raise CorruptError, "non-finite decoded sample" if strict
+
+        0.0
+      end
+    end
+    image
+  end
+  private_class_method :validate_samples!
 
   def convert_modular_colour(image, parsed)
     return image unless parsed.frame_header.colour_transform == :xyb
