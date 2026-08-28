@@ -15,6 +15,8 @@ Metrics/MethodLength:
 
 Metrics/ClassLength:
   Max: 150
+  Exclude:
+    - "lib/jxl/entropy/decoder.rb"
 
 Metrics/ModuleLength:
   Max: 150

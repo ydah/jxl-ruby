@@ -15,6 +15,8 @@ module JXL
         @constant = constant
       end
 
+      def self.constant(symbol) = new({}, symbol)
+
       def read(reader)
         return @constant unless @constant.nil?
 

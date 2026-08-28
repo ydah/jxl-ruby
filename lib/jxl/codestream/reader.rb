@@ -18,10 +18,7 @@ module JXL
         basic = BasicInfo.new(width: size.width, height: size.height, metadata:, container: @container,
                               bits_consumed: bits.bits_read)
         Headers::CustomTransform.read(bits, xyb_encoded: metadata.xyb_encoded)
-        if metadata.colour_encoding.want_icc
-          raise UnsupportedFeatureError,
-                "ICC stream must be decoded before frame headers"
-        end
+        Entropy::ICCStream.read(bits) if metadata.colour_encoding.want_icc
 
         bits.zero_pad_to_byte
 
