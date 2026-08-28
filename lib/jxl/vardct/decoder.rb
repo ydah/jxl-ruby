@@ -17,7 +17,9 @@ module JXL
         channels = Filter::Gaborish.apply(channels, parsed.frame_header.loop_filter)
         channels = Filter::EPF.apply(channels, parsed.frame_header.loop_filter, global, lf)
         channels = Features::Upsampling.apply(channels, parsed.frame_header, parsed.transform_data)
+        channels = Features::Noise.apply(channels, global.noise, global.chroma_from_luma)
         channels = convert_colour(channels, parsed)
+        channels.map! { crop(_1, parsed.frame_header.width, parsed.frame_header.height) }
         Image.new(width: parsed.frame_header.width, height: parsed.frame_header.height,
                   channels:, metadata: parsed.basic_info.metadata)
       end
@@ -88,6 +90,15 @@ module JXL
         end
       end
       private_class_method :normalize_extra_channels
+
+      def crop(source, width, height)
+        return source if source.width == width && source.height == height
+
+        Plane.new(width, height).tap do |output|
+          height.times { |y| output.data[y * width, width] = source.data[y * source.width, width] }
+        end
+      end
+      private_class_method :crop
     end
   end
 end
