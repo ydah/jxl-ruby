@@ -1,15 +1,23 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-cases = %w[
-  alpha_nonpremultiplied alpha_premultiplied alpha_triangles animation_icos4d
-  animation_newtons_cradle animation_spline bench_oriented_brg bicycles bike
-  blendmodes cafe cmyk_layers delta_palette grayscale grayscale_jpeg
-  grayscale_public_university lossless_pfm lz77_flower noise opsin_inverse
-  patches patches_lossless progressive spot sunset_logo upsampling
-]
+require "json"
 
-puts "test case                     | status"
-puts "------------------------------+----------------"
-cases.each { |name| puts format("%-30s| pending", name) }
-puts format("%<name>-30s| 0/%<total>d", name: "", total: cases.length)
+path = ENV.fetch("JXL_CONFORMANCE_RESULTS") do
+  abort "set JXL_CONFORMANCE_RESULTS to the official conformance runner JSON"
+end
+results = JSON.parse(File.read(path))
+
+puts "test case                     | status | max RMSE  | peak"
+puts "------------------------------+--------+-----------+-----------"
+results.each do |result|
+  comparisons = result.filter_map { |key, value| value if key.match?(/\Aframe\d+_compare_npy\z/) }
+  rms = comparisons.filter_map { _1["actual_rmse"] }.max
+  peak = comparisons.filter_map { _1["actual_peak_error"] }.max
+  values = { name: result.fetch("test_id"), status: result["success"] ? "pass" : "FAIL",
+             rms: rms ? format("%.3g", rms) : "-", peak: peak ? format("%.3g", peak) : "-" }
+  puts format("%<name>-30s| %<status>-7s| %<rms>9s | %<peak>9s", **values)
+end
+passed = results.count { _1["success"] }
+puts format("%<name>-30s| %<passed>d/%<total>d", name: "", passed:, total: results.length)
+exit 1 unless passed == results.length

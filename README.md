@@ -59,12 +59,16 @@ cjxl input.png output.jxl
 
 ```sh
 bundle exec rake
-bundle exec rake conformance:report
 bundle exec rake fuzz:truncate
 bundle exec rake bench
 ```
 
 Set `JXL_CONFORMANCE_CASES` to the conformance suite's `main_level5.txt` to enable full reference comparisons.
+After running the official conformance runner with `--results`, print its measured results with:
+
+```sh
+JXL_CONFORMANCE_RESULTS=results.json bundle exec rake conformance:report
+```
 
 ## License
 
