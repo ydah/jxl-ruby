@@ -29,11 +29,11 @@ module JXL
     end
 
     def idct2d(coefficients, width, height)
-      transform2d(coefficients, width, height, method(:idct1d))
+      transform2d(coefficients, width, height, inverse_matrix(width), inverse_matrix(height))
     end
 
     def dct2d(samples, width, height)
-      transform2d(samples, width, height, method(:dct1d))
+      transform2d(samples, width, height, forward_matrix(width), forward_matrix(height))
     end
 
     def resample_scale(from, to, frequency)
@@ -48,14 +48,25 @@ module JXL
       scale
     end
 
-    def transform2d(values, width, height, transform)
+    def transform2d(values, width, height, horizontal, vertical) # rubocop:disable Metrics/AbcSize
       raise ArgumentError, "block dimensions do not match" unless values.length == width * height
 
-      rows = values.each_slice(width).flat_map { transform.call(_1) }
+      rows = Array.new(values.length)
+      height.times do |y|
+        width.times do |x|
+          row = horizontal[x]
+          sum = 0.0
+          width.times { |frequency| sum += row[frequency] * values[(y * width) + frequency] }
+          rows[(y * width) + x] = sum
+        end
+      end
       columns = Array.new(values.length)
-      width.times do |x|
-        transform.call(Array.new(height) { |y| rows[(y * width) + x] }).each_with_index do |value, y|
-          columns[(y * width) + x] = value
+      height.times do |y|
+        width.times do |x|
+          row = vertical[y]
+          sum = 0.0
+          height.times { |frequency| sum += row[frequency] * rows[(frequency * width) + x] }
+          columns[(y * width) + x] = sum
         end
       end
       columns
