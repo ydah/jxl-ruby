@@ -18,19 +18,24 @@ Metrics/ClassLength:
 
 Metrics/ModuleLength:
   Max: 150
+  Exclude:
+    - "lib/jxl/headers/frame_header.rb"
 
 Metrics/AbcSize:
   Max: 30
   Exclude:
     - "lib/jxl/container/parser.rb"
+    - "lib/jxl/headers/frame_header.rb"
 
 Metrics/CyclomaticComplexity:
   Exclude:
     - "lib/jxl/container/parser.rb"
+    - "lib/jxl/headers/frame_header.rb"
 
 Metrics/PerceivedComplexity:
   Exclude:
     - "lib/jxl/container/parser.rb"
+    - "lib/jxl/headers/frame_header.rb"
 
 Style/StringConcatenation:
   Enabled: false

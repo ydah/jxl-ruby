@@ -15,7 +15,11 @@ require_relative "jxl/headers/size_header"
 require_relative "jxl/headers/bit_depth"
 require_relative "jxl/headers/colour_encoding"
 require_relative "jxl/headers/image_metadata"
+require_relative "jxl/headers/custom_transform"
+require_relative "jxl/headers/frame_header"
+require_relative "jxl/frame/toc"
 require_relative "jxl/basic_info"
+require_relative "jxl/codestream/reader"
 
 module JXL
   module_function
