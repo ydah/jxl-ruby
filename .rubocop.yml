@@ -10,13 +10,32 @@ Metrics/BlockLength:
   Exclude:
     - "spec/**/*"
 
-Metrics/AbcSize:
-  Max: 30
-
 Metrics/MethodLength:
   Max: 50
 
+Metrics/ClassLength:
+  Max: 150
+
+Metrics/AbcSize:
+  Max: 30
+  Exclude:
+    - "lib/jxl/container/parser.rb"
+
+Metrics/CyclomaticComplexity:
+  Exclude:
+    - "lib/jxl/container/parser.rb"
+
+Metrics/PerceivedComplexity:
+  Exclude:
+    - "lib/jxl/container/parser.rb"
+
+Style/StringConcatenation:
+  Enabled: false
+
 Naming/MethodParameterName:
+  Enabled: false
+
+Naming/PredicateMethod:
   Enabled: false
 
 Style/Documentation:

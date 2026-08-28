@@ -6,6 +6,12 @@ require_relative "jxl/num"
 require_relative "jxl/plane"
 require_relative "jxl/trace"
 require_relative "jxl/io/npy"
+require_relative "jxl/container/signature"
+require_relative "jxl/container/box"
+require_relative "jxl/container/parser"
+require_relative "jxl/bit/reader"
+require_relative "jxl/bit/field"
+require_relative "jxl/headers/size_header"
 
 module JXL
 end
