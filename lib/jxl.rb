@@ -43,6 +43,7 @@ require_relative "jxl/filter/epf"
 require_relative "jxl/features/upsampling"
 require_relative "jxl/features/noise"
 require_relative "jxl/features/patches"
+require_relative "jxl/render/orientation"
 require_relative "jxl/vardct/decoder"
 require_relative "jxl/headers/size_header"
 require_relative "jxl/headers/bit_depth"
@@ -59,7 +60,7 @@ module JXL
 
   def info(data, **) = BasicInfo.read(data, **)
 
-  def decode(data, **)
+  def decode(data, apply_orientation: true, **)
     frames = Codestream::Reader.new(data, **).read_all_headers
     references = Array.new(4)
     output = nil
@@ -76,7 +77,8 @@ module JXL
         output = frame.encoding == :modular ? convert_modular_colour(image, parsed) : image
       end
     end
-    output || raise(CorruptError, "codestream has no display frame")
+    output ||= raise(CorruptError, "codestream has no display frame")
+    apply_orientation ? Render::Orientation.apply(output) : output
   end
 
   def convert_modular_colour(image, parsed)
