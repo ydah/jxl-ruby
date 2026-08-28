@@ -1,6 +1,11 @@
 # frozen_string_literal: true
 
 RSpec.describe JXL::Modular::Decoder do
+  it "assigns Modular channel shifts to progressive passes" do
+    passes = JXL::Headers::Passes.new(count: 2, shifts: [0, 0], downsamples: [4], last_passes: [0])
+    expect(2.times.map { described_class.send(:pass_shift_range, passes, _1) }).to eq([[2, 2], [0, 1]])
+  end
+
   it "upsamples a rendered grayscale frame" do
     metadata = JXL::Headers::ImageMetadata.defaults.with(
       colour_encoding: JXL::Headers::ImageMetadata.defaults.colour_encoding.with(colour_space: 1),

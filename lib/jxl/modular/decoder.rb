@@ -13,7 +13,6 @@ module JXL
       def decode_parsed(parsed, render: false, references: [])
         frame = parsed.frame_header
         raise UnsupportedFeatureError, "VarDCT frame decoding" unless frame.encoding == :modular
-        raise UnsupportedFeatureError, "multi-pass modular frame decoding" unless frame.passes.count == 1 # rubocop:disable Style/CollectionQuerying
 
         metadata = parsed.basic_info.metadata
         return decode_grouped(parsed, metadata, render:, references:) unless parsed.sections.one?
@@ -86,18 +85,22 @@ module JXL
                                 channels, selected, 1 + dc_groups + group, metadata)
         end
         group_start = 2 + dc_groups
-        (groups_x * groups_y).times do |group|
-          x = (group % groups_x) * group_dim
-          y = (group / groups_x) * group_dim
-          stream_id = 1 + (3 * dc_groups) + 17 + group
-          selected = (first_group_channel...shapes.length).filter_map do |channel|
-            shift = shifts[channel].min
-            next unless shift.between?(0, 2)
+        group_count = groups_x * groups_y
+        frame.passes.count.times do |pass|
+          min_shift, max_shift = pass_shift_range(frame.passes, pass)
+          group_count.times do |group|
+            x = (group % groups_x) * group_dim
+            y = (group / groups_x) * group_dim
+            stream_id = 1 + (3 * dc_groups) + 17 + (group_count * pass) + group
+            selected = (first_group_channel...shapes.length).filter_map do |channel|
+              shift = shifts[channel].min
+              next unless shift.between?(min_shift, max_shift)
 
-            section_shape(shapes[channel], shifts[channel], channel, x, y, group_dim)
+              section_shape(shapes[channel], shifts[channel], channel, x, y, group_dim)
+            end
+            section = parsed.sections.fetch(group_start + (group_count * pass) + group)
+            decode_group_section!(section, state, channels, selected, stream_id, metadata)
           end
-          decode_group_section!(parsed.sections.fetch(group_start + group), state,
-                                channels, selected, stream_id, metadata)
         end
         global_header.transforms.reverse_each do |transform|
           inverse_transform!(channels, transform, global_header.weighted, metadata)
@@ -133,6 +136,21 @@ module JXL
         [channel, target_x, target_y, width, height]
       end
       private_class_method :section_shape
+
+      def pass_shift_range(passes, target)
+        minimum = 3
+        maximum = 2
+        passes.count.times do |pass|
+          passes.last_passes.each_with_index do |last, index|
+            minimum = passes.downsamples[index].bit_length - 1 if pass == last
+          end
+          minimum = 0 if pass == passes.count - 1
+          return [minimum, maximum] if pass == target
+
+          maximum = minimum - 1
+        end
+      end
+      private_class_method :pass_shift_range
 
       def decode_group_section!(data, state, channels, selected, stream_id, metadata)
         return if selected.empty?
