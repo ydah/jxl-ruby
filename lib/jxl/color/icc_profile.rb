@@ -15,7 +15,7 @@ module JXL
                   [0.0389, -0.0685, 1.0296]].freeze
       BRADFORD_INVERSE = [[0.9869929, -0.1470543, 0.1599627], [0.4323053, 0.5183603, 0.0492912],
                           [-0.0085287, 0.0400428, 0.9684867]].freeze
-      TRANSFER_NAMES = { 1 => "709", 8 => "Lin", 13 => "SRG", 17 => "DCI" }.freeze
+      TRANSFER_NAMES = { 1 => "709", 8 => "Lin", 13 => "SRG", 16 => "PQ", 17 => "DCI", 18 => "HLG" }.freeze
       INTENT_NAMES = %w[Per Rel Sat Abs].freeze
 
       module_function
@@ -126,6 +126,8 @@ module JXL
       private_class_method :fixed
 
       def transfer_tag(encoding)
+        return sampled_transfer_tag(encoding.transfer_function) if [16, 18].include?(encoding.transfer_function)
+
         params = if encoding.gamma
                    [1.0 / (encoding.gamma / 10_000_000.0)]
                  else
@@ -141,6 +143,16 @@ module JXL
         "para".b + [0, type, 0].pack("Nn2") + params.map { fixed(_1) }.pack("N*")
       end
       private_class_method :transfer_tag
+
+      def sampled_transfer_tag(function)
+        count = 4096
+        values = Array.new(count) do |index|
+          linear = Transfer.decode(index.fdiv(count - 1), function)
+          (Num.clamp(linear, 0.0, 1.0) * 65_535).round
+        end
+        "curv".b + [0, count].pack("N2") + values.pack("n*")
+      end
+      private_class_method :sampled_transfer_tag
 
       def description(encoding)
         return "sRGB" if encoding.colour_space.zero? && encoding.white_point == 1 &&

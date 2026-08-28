@@ -9,9 +9,14 @@ module JXL
 
       module_function
 
-      def dump(image)
-        header = [image.width, image.height, 8, 6, 0, 0, 0].pack("N2C5")
-        rows = image.to_rgba8.bytes.each_slice(image.width * 4).map { "\0".b + _1.pack("C*") }.join
+      def dump(image) # rubocop:disable Metrics/AbcSize
+        planes, colour_type = output_planes(image)
+        header = [image.width, image.height, 8, colour_type, 0, 0, 0].pack("N2C5")
+        pixels = (image.width * image.height).times.flat_map do |pixel|
+          planes.map { (Num.clamp(_1.data[pixel], 0.0, 1.0) * 255).round }
+        end
+        stride = image.width * planes.length
+        rows = pixels.each_slice(stride).map { "\0".b + _1.pack("C*") }.join
         SIGNATURE + chunk("IHDR", header) + chunk("iCCP", icc(image)) +
           chunk("IDAT", Zlib::Deflate.deflate(rows)) + chunk("IEND", "".b)
       end
@@ -55,6 +60,20 @@ module JXL
         [data.bytesize].pack("N") + body + [Zlib.crc32(body)].pack("N")
       end
       private_class_method :chunk
+
+      def output_planes(image)
+        grayscale = image.num_color_channels == 1
+        colour = grayscale ? [image.channels.first] : image.channels.first(3)
+        alpha_index = image.metadata.extra_channels.index { _1.type.zero? }
+        alpha = image.extra_channels[alpha_index] if alpha_index
+        colour_type = if grayscale
+                        alpha ? 4 : 0
+                      else
+                        alpha ? 6 : 2
+                      end
+        [alpha ? colour + [alpha] : colour, colour_type]
+      end
+      private_class_method :output_planes
 
       def read_chunks(data)
         chunks = Hash.new { |hash, key| hash[key] = [] }

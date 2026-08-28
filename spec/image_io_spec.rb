@@ -41,4 +41,12 @@ RSpec.describe "image writers" do
     loaded = JXL::IO::PNG.load(png)
     expect(loaded.channels.map(&:data)).to eq(expected)
   end
+
+  it "matches grayscale ICC profiles with grayscale PNG data" do
+    gray_metadata = metadata.with(colour_encoding: metadata.colour_encoding.with(colour_space: 1))
+    gray = image.with(channels: [planes.first], metadata: gray_metadata)
+    png = JXL::IO::PNG.dump(gray.with(icc_profile: JXL::Color::ICCProfile.create(gray_metadata.colour_encoding)))
+
+    expect(png.byteslice(24, 2).unpack("C2")).to eq([8, 0])
+  end
 end

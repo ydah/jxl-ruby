@@ -47,6 +47,7 @@ require_relative "jxl/color/opsin"
 require_relative "jxl/color/transfer"
 require_relative "jxl/color/ycbcr"
 require_relative "jxl/color/icc_profile"
+require_relative "jxl/color/gamut"
 require_relative "jxl/filter/gaborish"
 require_relative "jxl/filter/epf"
 require_relative "jxl/features/upsampling"
@@ -139,16 +140,13 @@ module JXL
     return image if target == :original
 
     encoding = image.metadata.colour_encoding
-    unless encoding.primaries == 1 || encoding.colour_space == 1
-      raise UnsupportedFeatureError, "output gamut conversion"
-    end
-
     channels = image.channels.map do |source|
       Plane.new(source.width, source.height).tap { |plane| plane.data.replace(source.data) }
     end
     intensity = image.metadata.tone_mapping.intensity_target
     Color::Transfer.to_linear!(channels, encoding.transfer_function, gamma: encoding.gamma,
                                                                      intensity_target: intensity)
+    Color::Gamut.to_srgb!(channels, encoding)
     Color::Transfer.from_linear!(channels, 13) if target == :srgb
     image.with(channels:)
   end

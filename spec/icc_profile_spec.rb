@@ -20,4 +20,14 @@ RSpec.describe JXL::Color::ICCProfile do
       expect(Digest::SHA256.hexdigest(described_class.create(encoding))).to eq(digest)
     end
   end
+
+  it "generates sampled HDR transfer curves" do
+    encoding = JXL::Headers::ColourEncoding.new(**JXL::Headers::ColourEncoding::DEFAULT)
+
+    [16, 18].each do |transfer|
+      profile = described_class.create(encoding.with(transfer_function: transfer))
+      expect(profile).to include("curv".b)
+      expect(profile.bytesize).to be > 8000
+    end
+  end
 end

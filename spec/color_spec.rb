@@ -22,4 +22,13 @@ RSpec.describe JXL::Color do
     expect(transfer.encode(1.0 / 12, 18)).to be_within(1e-12).of(0.5)
     expect(transfer.encode(0.25, nil, gamma: 5_000_000)).to eq(0.5)
   end
+
+  it "converts BT.2100 primaries to sRGB while preserving white" do
+    encoding = JXL::Headers::ColourEncoding.new(**JXL::Headers::ColourEncoding::DEFAULT,
+                                                primaries: 9, transfer_function: 8)
+    channels = Array.new(3) { JXL::Plane.new(1, 1, 1.0) }
+
+    described_class::Gamut.to_srgb!(channels, encoding)
+    expect(channels.map { _1.data.first }).to all(be_within(1e-6).of(1.0))
+  end
 end
