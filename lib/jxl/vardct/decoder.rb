@@ -14,6 +14,7 @@ module JXL
         channels = Reconstructor.reconstruct(parsed.frame_header, global, lf, pass,
                                              quant_biases: parsed.transform_data.opsin.quant_biases)
         channels = Filter::Gaborish.apply(channels, parsed.frame_header.loop_filter)
+        channels = Filter::EPF.apply(channels, parsed.frame_header.loop_filter, global, lf)
         channels = convert_colour(channels, parsed)
         Image.new(width: parsed.frame_header.width, height: parsed.frame_header.height,
                   channels:, metadata: parsed.basic_info.metadata)

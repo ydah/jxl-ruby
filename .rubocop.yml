@@ -60,6 +60,7 @@ Metrics/PerceivedComplexity:
 
 Metrics/ParameterLists:
   Exclude:
+    - "lib/jxl/filter/*.rb"
     - "lib/jxl/modular/decoder.rb"
     - "lib/jxl/modular/predictor.rb"
     - "lib/jxl/modular/stream.rb"
