@@ -41,6 +41,7 @@ Metrics/AbcSize:
     - "lib/jxl/color/*.rb"
     - "lib/jxl/filter/*.rb"
     - "lib/jxl/features/*.rb"
+    - "lib/jxl/render/*.rb"
 
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -70,6 +71,7 @@ Metrics/ParameterLists:
   Exclude:
     - "lib/jxl/filter/*.rb"
     - "lib/jxl/features/*.rb"
+    - "lib/jxl/render/*.rb"
     - "lib/jxl/modular/decoder.rb"
     - "lib/jxl/modular/predictor.rb"
     - "lib/jxl/modular/stream.rb"

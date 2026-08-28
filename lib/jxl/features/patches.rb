@@ -88,35 +88,45 @@ module JXL
         old = background.map { _1.data[target] }
         new = foreground.map { _1.data[source] }
         metadata.extra_channels.each_index do |index|
-          background[3 + index].data[target] = blend(old[3 + index], new[3 + index], blends[1 + index], old, new,
-                                                     metadata)
+          background[3 + index].data[target] = blend_value(old[3 + index], new[3 + index], blends[1 + index],
+                                                           old, new, metadata, channel: 3 + index)
         end
         3.times do |channel|
-          background[channel].data[target] = blend(old[channel], new[channel], blends[0], old, new, metadata)
+          background[channel].data[target] = blend_value(old[channel], new[channel], blends[0], old, new, metadata,
+                                                         channel:)
         end
       end
       private_class_method :blend_pixel!
 
-      def blend(old, new, info, background, foreground, metadata)
-        alpha_index = 3 + info.alpha_channel
+      def blend_value(old, new, info, background, foreground, metadata, colour_channels: 3, channel: nil)
+        alpha_index = colour_channels + info.alpha_channel
         alpha = foreground[alpha_index] || 1.0
-        value = case info.mode
-                when 0 then old
-                when 1 then new
-                when 2 then old + new
-                when 3 then old * new
-                when 4 then alpha_blend(old, background[alpha_index], new, alpha, metadata, info)
-                when 5 then alpha_blend(new, alpha, old, background[alpha_index], metadata, info)
-                when 6 then old + (alpha * new)
-                when 7 then new + ((background[alpha_index] || 1.0) * old)
-                end
-        info.clamp ? Num.clamp(value, 0.0, 1.0) : value
+        case info.mode
+        when 0 then old
+        when 1 then new
+        when 2 then old + new
+        when 3 then old * (info.clamp ? Num.clamp(new, 0.0, 1.0) : new)
+        when 4 then alpha_blend(old, background[alpha_index], new, alpha, metadata, info,
+                                alpha: channel == alpha_index)
+        when 5 then alpha_blend(new, alpha, old, background[alpha_index], metadata, info,
+                                alpha: channel == alpha_index)
+        when 6 then channel == alpha_index ? old : old + (blend_alpha(alpha, info) * new)
+        when 7
+          channel == alpha_index ? new : new + (blend_alpha(background[alpha_index] || 1.0, info) * old)
+        end
       end
+
+      def blend(...) = blend_value(...)
       private_class_method :blend
 
-      def alpha_blend(bottom, bottom_alpha, top, top_alpha, metadata, info)
+      def blend_alpha(value, info) = info.clamp ? Num.clamp(value, 0.0, 1.0) : value
+      private_class_method :blend_alpha
+
+      def alpha_blend(bottom, bottom_alpha, top, top_alpha, metadata, info, alpha: false)
         bottom_alpha ||= 1.0
+        top_alpha = blend_alpha(top_alpha, info)
         output_alpha = bottom_alpha + (top_alpha * (1.0 - bottom_alpha))
+        return output_alpha if alpha
         return 0.0 if output_alpha.zero?
 
         associated = metadata.extra_channels[info.alpha_channel]&.alpha_associated

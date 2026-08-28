@@ -7,6 +7,14 @@ RSpec.describe JXL::Features::Patches do
     expect(value).to eq(0.75)
   end
 
+  it "keeps the source alpha during alpha-weighted addition" do
+    blend = JXL::Features::PatchBlend.new(mode: 6, alpha_channel: 0, clamp: false)
+    value = described_class.blend_value(0.25, 0.5, blend, [0, 0, 0, 0.25], [0, 0, 0, 0.5], nil,
+                                        channel: 3)
+
+    expect(value).to eq(0.25)
+  end
+
   it "decodes the conformance patch dictionary" do
     path = "/private/tmp/jxl-conformance/testcases/patches/input.jxl"
     skip "conformance corpus is unavailable" unless File.file?(path)

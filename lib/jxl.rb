@@ -43,6 +43,7 @@ require_relative "jxl/filter/epf"
 require_relative "jxl/features/upsampling"
 require_relative "jxl/features/noise"
 require_relative "jxl/features/patches"
+require_relative "jxl/render/blender"
 require_relative "jxl/render/orientation"
 require_relative "jxl/vardct/decoder"
 require_relative "jxl/headers/size_header"
@@ -60,21 +61,25 @@ module JXL
 
   def info(data, **) = BasicInfo.read(data, **)
 
-  def decode(data, apply_orientation: true, **)
+  def decode(data, apply_orientation: true, **) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity
     frames = Codestream::Reader.new(data, **).read_all_headers
     references = Array.new(4)
     output = nil
     frames.each do |parsed|
       frame = parsed.frame_header
-      image = if frame.encoding == :vardct
-                VarDCT::Decoder.decode(parsed, references:)
-              else
-                Modular::Decoder.decode_parsed(parsed, render: true, references:)
-              end
+      raw = if frame.encoding == :vardct
+              VarDCT::Decoder.decode(parsed, references:)
+            else
+              Modular::Decoder.decode_parsed(parsed, render: true, references:)
+            end
+      image = frame.encoding == :modular ? convert_modular_colour(raw, parsed) : raw
       if frame.type == 2
-        references[frame.save_as_reference] = image
+        references[frame.save_as_reference] = frame.save_before_colour_transform ? raw : image
       else
-        output = frame.encoding == :modular ? convert_modular_colour(image, parsed) : image
+        output = Render::Blender.compose(image, frame, references, parsed.basic_info.width, parsed.basic_info.height)
+        if !frame.last && (frame.duration.zero? || !frame.save_as_reference.zero?)
+          references[frame.save_as_reference] = frame.save_before_colour_transform ? raw : output
+        end
       end
     end
     output ||= raise(CorruptError, "codestream has no display frame")
