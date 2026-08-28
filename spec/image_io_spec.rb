@@ -31,4 +31,14 @@ RSpec.describe "image writers" do
     expect(chunks.keys).to eq(%w[IHDR iCCP IDAT IEND])
     expect(Zlib::Inflate.inflate(chunks.fetch("iCCP").byteslice(5..))).to eq("profile")
   end
+
+  it "loads binary PPM and PNG pixels" do
+    ppm = JXL::IO::PPM.dump(image)
+    expected = image.channels.first(3).map { |plane| plane.data.map { |value| (value * 255).round / 255.0 } }
+    expect(JXL::IO::PPM.load(ppm).channels.map(&:data)).to eq(expected)
+
+    png = JXL::IO::PNG.dump(image)
+    loaded = JXL::IO::PNG.load(png)
+    expect(loaded.channels.map(&:data)).to eq(expected)
+  end
 end

@@ -20,6 +20,7 @@ require_relative "jxl/bit/writer"
 require_relative "jxl/bit/field"
 require_relative "jxl/entropy/hybrid_uint"
 require_relative "jxl/entropy/prefix_code"
+require_relative "jxl/entropy/encoder"
 require_relative "jxl/entropy/ans_distribution"
 require_relative "jxl/entropy/decoder"
 require_relative "jxl/entropy/icc_stream"
@@ -65,9 +66,12 @@ require_relative "jxl/headers/frame_header"
 require_relative "jxl/frame/toc"
 require_relative "jxl/basic_info"
 require_relative "jxl/codestream/reader"
+require_relative "jxl/encoder"
 
 module JXL
   module_function
+
+  def encode(image, **) = Encoder.new(image, **).encode
 
   def info(data, **) = BasicInfo.read(data, **)
 

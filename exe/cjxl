@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require "jxl"
+
+options = { bits_per_sample: 8 }
+OptionParser.new do |parser|
+  parser.banner = "usage: cjxl INPUT OUTPUT [options]"
+  parser.on("--bits-per-sample N", Integer) { options[:bits_per_sample] = _1 }
+end.parse!
+abort "usage: cjxl INPUT OUTPUT [options]" unless ARGV.length == 2
+
+input, output = ARGV
+data = File.binread(input)
+image = case File.extname(input).downcase
+        when ".ppm", ".pgm", ".pnm" then JXL::IO::PPM.load(data)
+        when ".png" then JXL::IO::PNG.load(data)
+        else abort "unsupported input extension: #{File.extname(input)}"
+        end
+File.binwrite(output, JXL.encode(image, **options))
