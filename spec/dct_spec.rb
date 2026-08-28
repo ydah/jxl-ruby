@@ -12,4 +12,8 @@ RSpec.describe JXL::DCT do
     restored = described_class.idct2d(described_class.dct2d(samples, 8, 4), 8, 4)
     expect(restored.zip(samples).map { |actual, expected| (actual - expected).abs }.max).to be < 1e-12
   end
+
+  it "computes JPEG XL low-frequency resampling scales" do
+    expect(described_class.resample_scale(2, 16, 1)).to be_within(1e-12).of(1.1089373535927318)
+  end
 end

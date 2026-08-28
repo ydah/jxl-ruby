@@ -44,6 +44,7 @@ Metrics/CyclomaticComplexity:
     - "lib/jxl/modular/decoder.rb"
     - "lib/jxl/modular/predictor.rb"
     - "lib/jxl/modular/transform.rb"
+    - "lib/jxl/vardct/*.rb"
 
 Metrics/PerceivedComplexity:
   Exclude:
@@ -52,6 +53,7 @@ Metrics/PerceivedComplexity:
     - "lib/jxl/modular/decoder.rb"
     - "lib/jxl/modular/predictor.rb"
     - "lib/jxl/modular/transform.rb"
+    - "lib/jxl/vardct/*.rb"
 
 Metrics/ParameterLists:
   Exclude:

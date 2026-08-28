@@ -46,6 +46,18 @@ module JXL
         index = ((channel < 2 ? channel ^ 1 : 2) * 13) + order
         context_map.fetch((((index * (qf_thresholds.length + 1)) + quant_index) * num_dc_contexts) + dc_index)
       end
+
+      def nonzero_context(nonzeros, block_context)
+        nonzeros = 64 if nonzeros >= 64
+        bucket = nonzeros < 8 ? nonzeros : 4 + (nonzeros / 2)
+        (bucket * num_contexts) + block_context
+      end
+
+      def coefficient_context_offset(block_context)
+        (num_contexts * 37) + (458 * block_context)
+      end
+
+      def ac_context_count = num_contexts * (37 + 458)
     end
   end
 end

@@ -2,7 +2,7 @@
 
 module JXL
   module VarDCT
-    LFGroup = Data.define(:dc, :quant_dc, :strategies, :quant_field, :sharpness,
+    LFGroup = Data.define(:dc, :quant_dc, :strategies, :strategy_first, :quant_field, :sharpness,
                           :ytox_map, :ytob_map, :used_strategies) do
       def self.read(reader, frame, metadata, global)
         width = Num.ceil_div(frame.width, 8)
@@ -54,6 +54,7 @@ module JXL
 
       def self.build(dc, quant_dc, channels, width, height)
         strategies = Array.new(width * height)
+        strategy_first = Array.new(width * height, false)
         quant_field = Plane.new(width, height)
         index = 0
         height.times do |y|
@@ -62,6 +63,7 @@ module JXL
 
             strategy = AcStrategy[channels[2][index, 0]]
             place_strategy!(strategies, width, height, x, y, strategy)
+            strategy_first[(y * width) + x] = true
             quant_field[x, y] = 1 + Num.clamp(channels[2][index, 1], 0, 255)
             index += 1
           end
@@ -69,7 +71,7 @@ module JXL
         raise CorruptError, "invalid AC metadata count" unless index == channels[2].width
         raise CorruptError, "invalid EPF sharpness" unless channels[3].data.all? { _1.between?(0, 7) }
 
-        new(dc:, quant_dc:, strategies:, quant_field:, sharpness: channels[3],
+        new(dc:, quant_dc:, strategies:, strategy_first:, quant_field:, sharpness: channels[3],
             ytox_map: channels[0], ytob_map: channels[1],
             used_strategies: strategies.compact.map(&:id).uniq.sort.freeze)
       end

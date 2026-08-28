@@ -10,4 +10,9 @@ RSpec.describe JXL::VarDCT::AcStrategy do
   it "rejects reserved strategies" do
     expect { described_class[27] }.to raise_error(JXL::CorruptError, "invalid AC strategy")
   end
+
+  it "computes the normative natural coefficient order" do
+    expect(described_class[0].natural_order.first(12)).to eq([0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25])
+    expect(described_class[10].natural_order.sort).to eq((0...512).to_a)
+  end
 end

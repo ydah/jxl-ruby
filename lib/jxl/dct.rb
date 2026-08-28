@@ -36,6 +36,18 @@ module JXL
       transform2d(samples, width, height, method(:dct1d))
     end
 
+    def resample_scale(from, to, frequency)
+      raise ArgumentError, "invalid DCT resampling ratio" unless to == from * 8
+
+      scale = 1.0
+      size = to
+      while size > from
+        scale /= Math.cos((frequency * Math::PI) / (2 * size))
+        size /= 2
+      end
+      scale
+    end
+
     def transform2d(values, width, height, transform)
       raise ArgumentError, "block dimensions do not match" unless values.length == width * height
 

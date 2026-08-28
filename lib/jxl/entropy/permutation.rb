@@ -9,6 +9,12 @@ module JXL
         raise ResourceLimitError, "permutation is too large" unless size.between?(1, 65_536)
 
         decoder = Decoder.read(reader, 8)
+        permutation = read_with_decoder(decoder, size, skip:)
+        decoder.final_state!
+        permutation
+      end
+
+      def read_with_decoder(decoder, size, skip: 0)
         end_position = decoder.read_uint(context(size)) + skip
         raise CorruptError, "invalid permutation size" if end_position > size
 
@@ -19,7 +25,6 @@ module JXL
           previous = code[index]
           raise CorruptError, "invalid Lehmer code" if code[index] >= size - index
         end
-        decoder.final_state!
         decode_lehmer(code)
       end
 

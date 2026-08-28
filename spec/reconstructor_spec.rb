@@ -1,0 +1,20 @@
+# frozen_string_literal: true
+
+RSpec.describe JXL::VarDCT::Reconstructor do
+  it "reconstructs the grayscale conformance DCT planes" do
+    path = "/private/tmp/jxl-conformance/testcases/grayscale/input.jxl"
+    skip "conformance corpus is unavailable" unless File.file?(path)
+
+    parsed = JXL::Codestream::Reader.new(File.binread(path)).read_headers
+    reader = JXL::Bit::Reader.new(parsed.sections.first)
+    global = JXL::VarDCT::LFGlobal.read(reader, parsed.frame_header)
+    lf = JXL::VarDCT::LFGroup.read(reader, parsed.frame_header, parsed.basic_info.metadata, global)
+    hf = JXL::VarDCT::HFGlobal.read(reader, parsed.frame_header, global, [lf])
+    pass = JXL::VarDCT::PassGroup.read(reader, parsed.frame_header, global, lf, hf)
+    planes = described_class.reconstruct(parsed.frame_header, global, lf, pass)
+
+    expect(planes.map { [_1.width, _1.height] }).to eq(Array.new(3) { [200, 200] })
+    expect(planes.flat_map(&:data)).to all(be_finite)
+    expect(planes[1].data.minmax).to(satisfy { |min, max| min < max })
+  end
+end
