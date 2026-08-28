@@ -23,7 +23,9 @@ case mode
 when "truncate"
   files.each do |path|
     source = File.binread(path)
-    200.times { |index| exercise(source.byteslice(0, source.bytesize * index / 200), "#{path}:#{index}") }
+    200.times.map { source.bytesize * _1 / 200 }.uniq.each do |length|
+      exercise(source.byteslice(0, length), "#{path}:#{length}")
+    end
   end
 when "bitflip"
   Integer(ENV.fetch("FUZZ_ITERATIONS", "10000"), 10).times do |index|
