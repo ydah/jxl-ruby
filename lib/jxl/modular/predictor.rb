@@ -5,15 +5,26 @@ module JXL
     module Predictor
       module_function
 
-      def properties(plane, x, y, channel:, group: 0, previous_gradient: 0, weighted_property: 0)
+      def properties(plane, x, y, channel:, group: 0, previous_gradient: 0, weighted_property: 0, references: [])
         neighbors = neighbors(plane, x, y)
         left = neighbors[:left]
         top = neighbors[:top]
         topleft = neighbors[:topleft]
-        [channel, group, y, x, top.abs, left.abs, top, left,
-         left - previous_gradient, left + top - topleft,
-         left - topleft, topleft - top, top - neighbors[:topright],
-         top - neighbors[:toptop], left - neighbors[:leftleft], weighted_property].map { Num.i32(_1) }
+        values = [channel, group, y, x, top.abs, left.abs, top, left,
+                  left - previous_gradient, left + top - topleft,
+                  left - topleft, topleft - top, top - neighbors[:topright],
+                  top - neighbors[:toptop], left - neighbors[:leftleft], weighted_property]
+        references.reverse_each do |reference|
+          next unless reference.width == plane.width && reference.height == plane.height
+
+          value = reference[x, y]
+          ref_left = x.positive? ? reference[x - 1, y] : 0
+          ref_top = y.positive? ? reference[x, y - 1] : ref_left
+          ref_topleft = x.positive? && y.positive? ? reference[x - 1, y - 1] : ref_left
+          residual = value - gradient(ref_left, ref_top, ref_topleft)
+          values.push(value.abs, value, residual.abs, residual)
+        end
+        values.map { Num.i32(_1) }
       end
 
       def predict(kind, plane, x, y)

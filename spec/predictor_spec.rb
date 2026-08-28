@@ -11,4 +11,13 @@ RSpec.describe JXL::Modular::Predictor do
     expect(described_class.predict(5, plane, 1, 1)).to eq(8)
     expect(described_class.predict(8, plane, 1, 1)).to eq(2)
   end
+
+  it "derives properties from a previous matching channel" do
+    plane = JXL::Plane.new(2, 1)
+    reference = JXL::Plane.new(2, 1)
+    reference[0, 0] = 3
+    reference[1, 0] = 5
+
+    expect(described_class.properties(plane, 1, 0, channel: 1, references: [reference]).last(4)).to eq([5, 5, 2, 2])
+  end
 end

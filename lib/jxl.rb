@@ -44,6 +44,7 @@ require_relative "jxl/filter/epf"
 require_relative "jxl/features/upsampling"
 require_relative "jxl/features/noise"
 require_relative "jxl/features/patches"
+require_relative "jxl/features/spot_colour"
 require_relative "jxl/render/blender"
 require_relative "jxl/render/orientation"
 require_relative "jxl/vardct/decoder"
@@ -62,7 +63,7 @@ module JXL
 
   def info(data, **) = BasicInfo.read(data, **)
 
-  def decode(data, apply_orientation: true, **) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity
+  def decode(data, apply_orientation: true, render_spot_colors: true, **) # rubocop:disable Metrics/AbcSize,Metrics/CyclomaticComplexity
     frames = Codestream::Reader.new(data, **).read_all_headers
     references = Array.new(4)
     output = nil
@@ -79,12 +80,13 @@ module JXL
         references[frame.save_as_reference] = frame.save_before_colour_transform ? raw : image
       else
         composed = Render::Blender.compose(image, frame, references, parsed.basic_info.width, parsed.basic_info.height)
-        output = apply_orientation ? Render::Orientation.apply(composed) : composed
-        displayed << Frame.new(planes: output.channels, duration: frame.duration, timecode: frame.timecode,
-                               name: frame.name, blend_info: frame.blend)
         if !frame.last && (frame.duration.zero? || !frame.save_as_reference.zero?)
           references[frame.save_as_reference] = frame.save_before_colour_transform ? raw : composed
         end
+        rendered = render_spot_colors ? Features::SpotColour.apply(composed) : composed
+        output = apply_orientation ? Render::Orientation.apply(rendered) : rendered
+        displayed << Frame.new(planes: output.channels, duration: frame.duration, timecode: frame.timecode,
+                               name: frame.name, blend_info: frame.blend)
       end
     end
     output ||= raise(CorruptError, "codestream has no display frame")

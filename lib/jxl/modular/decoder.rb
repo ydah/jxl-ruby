@@ -31,9 +31,7 @@ module JXL
         count = colour_channels(metadata, frame) + metadata.extra_channels.length
         shapes, = TransformOps.encoded_shapes(frame.width, frame.height, count, header.transforms)
         entropy.start(distance_multiplier: shapes.map(&:first).max)
-        channels = shapes.each_with_index.map do |(width, height), channel|
-          decode_channel(entropy, tree, header.weighted, width, height, channel)
-        end
+        channels = decode_channels(entropy, tree, header.weighted, shapes, 0)
         entropy.final_state!
         header.transforms.reverse_each do |transform|
           inverse_transform!(channels, transform, header.weighted, metadata)
@@ -75,7 +73,8 @@ module JXL
           entropy.start(distance_multiplier: global_indices.map { |channel| shapes[channel][0] }.max)
           global_indices.each do |channel|
             width, height = shapes[channel]
-            channels[channel] = decode_channel(entropy, tree, global_header.weighted, width, height, channel)
+            channels[channel] = decode_channel(entropy, tree, global_header.weighted, width, height, channel,
+                                               references: channels.take(channel))
           end
           entropy.final_state!
         end
@@ -127,8 +126,9 @@ module JXL
       end
 
       def decode_channels(entropy, tree, weighted, shapes, stream_id)
-        shapes.each_with_index.map do |(width, height), channel|
-          decode_channel(entropy, tree, weighted, width, height, channel, stream_id)
+        shapes.each_with_index.with_object([]) do |((width, height), channel), channels|
+          channels << decode_channel(entropy, tree, weighted, width, height, channel, stream_id,
+                                     references: channels)
         end
       end
 
@@ -155,7 +155,7 @@ module JXL
       end
       private_class_method :decode_group_section!
 
-      def decode_channel(entropy, tree, weighted_header, width, height, channel, group = 0)
+      def decode_channel(entropy, tree, weighted_header, width, height, channel, group = 0, references: [])
         plane = Plane.new(width, height)
         weighted = Weighted.new(weighted_header, width) if tree.weighted?
         height.times do |y|
@@ -164,7 +164,7 @@ module JXL
             weighted_guess = weighted&.predict(plane, x, y)
             properties = Predictor.properties(plane, x, y,
                                               channel:, group:, previous_gradient:,
-                                              weighted_property: weighted&.property || 0)
+                                              weighted_property: weighted&.property || 0, references:)
             previous_gradient = properties[9]
             leaf = tree.leaf(properties)
             begin

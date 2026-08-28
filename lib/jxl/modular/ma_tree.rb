@@ -48,7 +48,7 @@ module JXL
           node = nodes.fetch(index)
           return node if node.leaf?
 
-          index = properties.fetch(node.property) > node.split_value ? node.left : node.right
+          index = (properties[node.property] || 0) > node.split_value ? node.left : node.right
         end
       end
 
