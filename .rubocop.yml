@@ -26,6 +26,7 @@ Metrics/ModuleLength:
     - "lib/jxl/headers/frame_header.rb"
     - "lib/jxl/modular/decoder.rb"
     - "lib/jxl/modular/transform.rb"
+    - "lib/jxl/vardct/*.rb"
 
 Metrics/AbcSize:
   Max: 30

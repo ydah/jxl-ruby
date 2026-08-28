@@ -26,4 +26,15 @@ RSpec.describe JXL::VarDCT::Reconstructor do
     expect([image.width, image.height, image.channels.length]).to eq([200, 200, 3])
     expect(image.channels.flat_map(&:data)).to all(be_between(-0.1, 1.1))
   end
+
+  it "reconstructs each small transform from a DC coefficient" do
+    [1, 2, 3, 12, 13, 14, 15, 16, 17].each do |id|
+      strategy = JXL::VarDCT::AcStrategy[id]
+      coefficients = Array.new(64, 0.0)
+      coefficients[0] = 0.25
+      pixels = described_class.send(:transform, coefficients, strategy)
+      expect(pixels.length).to eq(64)
+      expect(pixels.sum / 64).to be_within(1e-12).of(0.25)
+    end
+  end
 end

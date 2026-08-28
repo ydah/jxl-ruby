@@ -10,14 +10,14 @@ module JXL
     ].freeze
     COEFFICIENT_NONZERO_CONTEXT = [
       0xBAD, 0, 31, 62, 62, 93, 93, 93, 93, 123, 123, 123, 123,
-      152, 152, 152, 152, 152, 152, 152, 152, 152, 180, 180, 180, 180,
+      152, 152, 152, 152, 152, 152, 152, 152, 180, 180, 180, 180, 180,
       180, 180, 180, 180, 180, 180, 180, 206, 206, 206, 206, 206, 206,
       206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206,
-      206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206
+      206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206, 206
     ].freeze
     QuantizedBlock = Data.define(:x, :y, :strategy, :coefficients)
     PassGroup = Data.define(:blocks) do
-      def self.read(reader, frame, lf_global, lf_group, hf_global, pass_index: 0)
+      def self.read(reader, frame, lf_global, lf_group, hf_global, pass_index: 0, group_index: 0)
         pass = hf_global.passes.fetch(pass_index)
         selector_bits = (hf_global.histogram_count - 1).bit_length
         selector = selector_bits.zero? ? 0 : reader.read(selector_bits)
@@ -26,27 +26,35 @@ module JXL
         context_offset = selector * lf_global.block_context_map.ac_context_count
         decoder = pass.entropy.fork(reader, distance_multiplier: 0)
         blocks = decode_blocks(decoder, frame, lf_global.block_context_map, lf_group,
-                               pass.orders, context_offset, frame.passes.shifts.fetch(pass_index))
+                               pass.orders, context_offset, frame.passes.shifts.fetch(pass_index), group_index)
         decoder.final_state!
         new(blocks:)
       end
 
-      def self.decode_blocks(decoder, frame, context_map, lf_group, orders, context_offset, shift)
-        width = Num.ceil_div(frame.width, 8)
-        height = Num.ceil_div(frame.height, 8)
+      def self.decode_blocks(decoder, frame, context_map, lf_group, orders, context_offset, shift, group_index)
+        frame_width = Num.ceil_div(frame.width, 8)
+        frame_height = Num.ceil_div(frame.height, 8)
+        groups_x = Num.ceil_div(frame.width, 256)
+        x0 = (group_index % groups_x) * 32
+        y0 = (group_index / groups_x) * 32
+        width = [32, frame_width - x0].min
+        height = [32, frame_height - y0].min
         nonzeros = Array.new(3) { Plane.new(width, height) }
         blocks = []
         height.times do |y|
           width.times do |x|
-            next unless lf_group.strategy_first[(y * width) + x]
+            absolute_x = x0 + x
+            absolute_y = y0 + y
+            next unless lf_group.strategy_first[(absolute_y * frame_width) + absolute_x]
 
-            strategy = lf_group.strategies[(y * width) + x]
+            strategy = lf_group.strategies[(absolute_y * frame_width) + absolute_x]
             coefficients = Array.new(3) { Array.new(strategy.coefficient_count, 0) }
             [1, 0, 2].each do |channel|
               decode_channel!(decoder, context_map, lf_group, nonzeros[channel], coefficients[channel],
-                              orders.fetch([strategy.order, channel]), strategy, channel, x, y, context_offset, shift)
+                              orders.fetch([strategy.order, channel]), strategy, channel, x, y,
+                              absolute_x, absolute_y, context_offset, shift)
             end
-            blocks << QuantizedBlock.new(x:, y:, strategy:, coefficients:)
+            blocks << QuantizedBlock.new(x: absolute_x, y: absolute_y, strategy:, coefficients:)
           end
         end
         blocks
@@ -54,9 +62,10 @@ module JXL
       private_class_method :decode_blocks
 
       def self.decode_channel!(decoder, map, lf_group, nonzeros, coefficients, order,
-                               strategy, channel, x, y, context_offset, shift)
+                               strategy, channel, x, y, absolute_x, absolute_y, context_offset, shift)
         predicted = predict_nonzeros(nonzeros, x, y)
-        block_context = map.context(lf_group.quant_dc[x, y], lf_group.quant_field[x, y], strategy.order, channel)
+        block_context = map.context(lf_group.quant_dc[absolute_x, absolute_y],
+                                    lf_group.quant_field[absolute_x, absolute_y], strategy.order, channel)
         count = decoder.read_uint(context_offset + map.nonzero_context(predicted, block_context))
         covered = strategy.blocks_x * strategy.blocks_y
         raise CorruptError, "too many nonzero AC coefficients" if count > strategy.coefficient_count - covered
