@@ -84,6 +84,8 @@ module JXL
         linear = Color::Opsin.to_linear(channels, opsin,
                                         intensity_target: parsed.basic_info.metadata.tone_mapping.intensity_target)
         encoding = parsed.basic_info.metadata.colour_encoding
+        return linear if encoding.want_icc
+
         Color::Transfer.from_linear!(
           linear, encoding.transfer_function, gamma: encoding.gamma,
                                               intensity_target: parsed.basic_info.metadata.tone_mapping.intensity_target

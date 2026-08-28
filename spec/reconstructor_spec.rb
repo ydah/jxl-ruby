@@ -25,6 +25,10 @@ RSpec.describe JXL::VarDCT::Reconstructor do
     image = JXL.decode(File.binread(path))
     expect([image.width, image.height, image.channels.length]).to eq([200, 200, 1])
     expect(image.channels.flat_map(&:data)).to all(be_between(-0.1, 1.1))
+
+    _, reference = JXL::IO::NPY.load("/private/tmp/jxl-conformance/testcases/grayscale/reference_image.npy")
+    errors = image.channels.first.data.zip(reference).map { |actual, expected| actual - expected }
+    expect(Math.sqrt(errors.sum { _1 * _1 } / errors.length)).to be < 0.02
   end
 
   it "decodes a raw JPEG quantization table" do
@@ -46,7 +50,7 @@ RSpec.describe JXL::VarDCT::Reconstructor do
   end
 
   it "reconstructs each small transform from a DC coefficient" do
-    [1, 2, 3, 12, 13, 14, 15, 16, 17].each do |id|
+    [0, 1, 2, 3, 12, 13, 14, 15, 16, 17].each do |id|
       strategy = JXL::VarDCT::AcStrategy[id]
       coefficients = Array.new(64, 0.0)
       coefficients[0] = 0.25
@@ -54,5 +58,21 @@ RSpec.describe JXL::VarDCT::Reconstructor do
       expect(pixels.length).to eq(64)
       expect(pixels.sum / 64).to be_within(1e-12).of(0.25)
     end
+  end
+
+  it "uses JPEG XL's transposed square-DCT coefficient layout" do
+    coefficients = Array.new(64, 0.0)
+    coefficients[1] = 1.0
+    pixels = described_class.send(:transform, coefficients, JXL::VarDCT::AcStrategy[0])
+
+    expect(pixels.each_slice(8).all? { _1.uniq.length == 1 }).to be(true)
+    expect(pixels.each_slice(8).map(&:first).uniq.length).to be > 1
+  end
+
+  it "places square-DCT low frequencies in the same transposed layout" do
+    coefficients = Array.new(256, 0.0)
+    described_class.send(:set_canonical!, coefficients, 16, 16, 1, 0, 2.0)
+
+    expect(coefficients[16]).to eq(2.0)
   end
 end

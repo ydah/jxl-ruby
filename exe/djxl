@@ -2,21 +2,57 @@
 # frozen_string_literal: true
 
 require "optparse"
+require "json"
 require "jxl"
 
-options = { frame: nil, max_pixels: 100_000_000 }
+options = { frame: nil, max_pixels: 100_000_000, render_spot_colors: true }
 OptionParser.new do |parser|
   parser.banner = "usage: djxl INPUT OUTPUT [options]"
   parser.on("--frame N", Integer) { options[:frame] = _1 }
   parser.on("--max-pixels N", Integer) { options[:max_pixels] = _1 }
+  parser.on("--icc_out FILE", "--icc-out FILE") { options[:icc_out] = _1 }
+  parser.on("--orig_icc_out FILE", "--orig-icc-out FILE") { options[:orig_icc_out] = _1 }
+  parser.on("--metadata_out FILE", "--metadata-out FILE") { options[:metadata_out] = _1 }
+  parser.on("--norender_spotcolors") { options[:render_spot_colors] = false }
 end.parse!
 abort "usage: djxl INPUT OUTPUT [options]" unless ARGV.length == 2
 
 input, output = ARGV
-image = JXL.decode(File.binread(input), max_pixels: options[:max_pixels])
+data = File.binread(input)
+image = JXL.decode(data, max_pixels: options[:max_pixels], render_spot_colors: options[:render_spot_colors])
 if options[:frame]
   frame = image.frames.fetch(options[:frame])
   image = image.with(channels: frame.planes, frames: [frame])
+end
+
+File.binwrite(options[:icc_out], image.icc_profile) if options[:icc_out]
+if options[:orig_icc_out]
+  original = JXL::Codestream::Reader.new(data, max_pixels: options[:max_pixels]).read_headers.icc_profile
+  File.binwrite(options[:orig_icc_out], original || image.icc_profile)
+end
+if options[:metadata_out]
+  metadata = image.metadata
+  depths = [metadata.bit_depth] + metadata.extra_channels.map(&:bit_depth)
+  extra_types = %w[Alpha Depth SpotColor SelectionMask Black CFA Thermal Optional]
+  frames = image.frames.map do |frame|
+    values = { name: frame.name }
+    if metadata.animation
+      values[:duration] = frame.duration.fdiv(metadata.animation.ticks_numerator) *
+                          metadata.animation.ticks_denominator
+    end
+    values
+  end
+  descriptor = {
+    frames:,
+    intensity_target: metadata.tone_mapping.intensity_target,
+    min_nits: metadata.tone_mapping.min_nits,
+    relative_to_max_display: metadata.tone_mapping.relative_to_max_display ? 1 : 0,
+    linear_below: metadata.tone_mapping.linear_below,
+    extra_channel_type: metadata.extra_channels.map { |channel| extra_types.fetch(channel.type, "Unknown") },
+    bits_per_sample: depths.map(&:bits_per_sample),
+    exp_bits_per_sample: depths.map(&:exponent_bits)
+  }
+  File.write(options[:metadata_out], JSON.generate(descriptor))
 end
 
 case File.extname(output).downcase
@@ -24,7 +60,6 @@ when ".ppm", ".pgm" then File.binwrite(output, JXL::IO::PPM.dump(image))
 when ".pam" then File.binwrite(output, JXL::IO::PAM.dump(image))
 when ".pfm" then File.binwrite(output, JXL::IO::PFM.dump(image))
 when ".png" then File.binwrite(output, JXL::IO::PNG.dump(image))
-when ".npy"
-  JXL::IO::NPY.dump(output, [image.height, image.width, 4], image.to_float.unpack("e*"))
+when ".npy" then JXL::IO::NPY.dump_image(output, image)
 else abort "unsupported output extension: #{File.extname(output)}"
 end

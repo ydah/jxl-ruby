@@ -104,7 +104,8 @@ module JXL
                 block[(iy * 4) + ix] = coefficients[((y + (iy * 2)) * 8) + x + (ix * 2)]
               end
             end
-            blit_values!(JXL::DCT.idct2d(block, 4, 4), output, 4, 4, 8, x * 4, y * 4)
+            blit_values!(JXL::DCT.idct2d(from_canonical(block, 4, 4), 4, 4),
+                         output, 4, 4, 8, x * 4, y * 4)
           end
         end
         output
@@ -163,7 +164,8 @@ module JXL
             side[(y * 4) + x] = coefficients[(y * 16) + (x * 2) + 1] unless x.zero? && y.zero?
           end
         end
-        blit_values!(JXL::DCT.idct2d(side, 4, 4), output, 4, 4, 8, corner_x == 1 ? 0 : 4, corner_y * 4)
+        blit_values!(JXL::DCT.idct2d(from_canonical(side, 4, 4), 4, 4),
+                     output, 4, 4, 8, corner_x == 1 ? 0 : 4, corner_y * 4)
 
         opposite = Array.new(32, 0.0)
         opposite[0] = dcs[2]
@@ -254,12 +256,12 @@ module JXL
       private_class_method :add_dc!
 
       def set_canonical!(values, width, height, x, y, value)
-        values[width >= height ? (y * width) + x : (x * height) + y] = value
+        values[width > height ? (y * width) + x : (x * height) + y] = value
       end
       private_class_method :set_canonical!
 
       def from_canonical(values, width, height)
-        return values if width >= height
+        return values if width > height
 
         Array.new(values.length) do |index|
           x = index % width

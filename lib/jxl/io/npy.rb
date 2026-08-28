@@ -50,6 +50,13 @@ module JXL
         File.binwrite(path, MAGIC + [1, 0, header.bytesize].pack("CCv") + header + values.pack(format))
       end
 
+      def dump_image(path, image)
+        frame_planes = image.frames.empty? ? [image.channels] : image.frames.map(&:planes)
+        channels = image.num_color_channels + image.metadata.extra_channels.length
+        values = frame_planes.flat_map { |planes| planes.first(channels).map(&:data).transpose.flatten }
+        dump(path, [frame_planes.length, image.height, image.width, channels], values)
+      end
+
       def header_location(data, major)
         case major
         when 1 then [10, data.unpack1("v", offset: 8)]

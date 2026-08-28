@@ -113,7 +113,12 @@ module JXL
       end
     end
     output ||= raise(CorruptError, "codestream has no display frame")
-    profile = frames.first.icc_profile || Color::ICCProfile.create(frames.first.basic_info.metadata.colour_encoding)
+    encoding = frames.first.basic_info.metadata.colour_encoding
+    profile = if encoding.want_icc && frames.first.frame_header.colour_transform == :xyb
+                Color::ICCProfile.create(encoding.with(want_icc: false, transfer_function: 8))
+              else
+                frames.first.icc_profile || Color::ICCProfile.create(encoding)
+              end
     output = output.with(frames: displayed.freeze, icc_profile: profile)
     output = convert_output_colour(output, color_space)
     output = downsample(output, desired_scale) unless desired_scale == 1
@@ -143,6 +148,11 @@ module JXL
     channels = image.channels.map do |source|
       Plane.new(source.width, source.height).tap { |plane| plane.data.replace(source.data) }
     end
+    if encoding.want_icc
+      Color::Transfer.from_linear!(channels, 13) if target == :srgb
+      return image.with(channels:)
+    end
+
     intensity = image.metadata.tone_mapping.intensity_target
     Color::Transfer.to_linear!(channels, encoding.transfer_function, gamma: encoding.gamma,
                                                                      intensity_target: intensity)
@@ -188,6 +198,8 @@ module JXL
     channels = Color::Opsin.to_linear(image.channels, opsin,
                                       intensity_target: image.metadata.tone_mapping.intensity_target)
     encoding = image.metadata.colour_encoding
+    return image.with(channels:) if encoding.want_icc
+
     Color::Transfer.from_linear!(
       channels, encoding.transfer_function, gamma: encoding.gamma,
                                             intensity_target: image.metadata.tone_mapping.intensity_target
