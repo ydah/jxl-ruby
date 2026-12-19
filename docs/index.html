@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Read and write JPEG XL | jxl</title>
+  <meta name="description" content="Pure Ruby JPEG XL decoder and lossless Modular encoder with no native extensions.">
+  <link rel="icon" href="./gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="./"><img src="./gem.svg" width="36" height="36" alt="">jxl</a>
+    <a href="./reference/">Reference Guide</a><a href="https://github.com/ydah/jxl-ruby">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main>
+  <div class="intro">
+    <h1>Read and write JPEG XL</h1>
+    <p>Pure Ruby JPEG XL decoder and lossless Modular encoder with no native extensions.</p>
+    <div class="actions">
+      <a class="primary" href="#start">Get started <span aria-hidden="true">→</span></a>
+      <a href="./reference/">Reference Guide</a>
+    </div>
+  </div>
+  <div class="start" id="start">
+    <section>
+      <h2>Quick start</h2>
+      <p>Install from RubyGems with Ruby ≥ 3.2.0.</p>
+      <pre><code>gem install jxl</code></pre>
+      <a href="https://github.com/ydah/jxl-ruby#installation">Installation on GitHub</a>
+      <a href="https://rubygems.org/gems/jxl">Releases on RubyGems</a>
+    </section>
+    <section class="example">
+      <h2>Example <small>Ruby</small></h2>
+      <pre tabindex="0"><code>require "jxl"
+
+image = JXL.decode(File.binread("input.jxl"))
+File.binwrite("output.png", JXL::IO::PNG.dump(image))</code></pre>
+      <a href="https://github.com/ydah/jxl-ruby#quick-start">View example on main <span aria-hidden="true">↗</span></a>
+    </section>
+  </div>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/jxl">RubyGems</a>
+  <a href="https://github.com/ydah/jxl-ruby#readme">README</a>
+  <a href="https://github.com/ydah/jxl-ruby/issues">Issues</a>
+</footer>
+</body>
+</html>

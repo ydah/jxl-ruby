@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reference Guide | jxl</title>
+  <meta name="description" content="Pure Ruby JPEG XL decoder and lossless Modular encoder with no native extensions.">
+  <link rel="icon" href="../gem.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+<header>
+  <nav aria-label="Project">
+    <a class="brand" href="../"><img src="../gem.svg" width="36" height="36" alt="">jxl</a>
+    <a href="https://github.com/ydah/jxl-ruby">GitHub <span aria-hidden="true">↗</span></a>
+  </nav>
+</header>
+<main class="manual">
+  <aside><details open><summary>On this page</summary>
+<a href="#quick-start">Quick Start</a>
+<a href="#decoding">Decoding</a>
+<a class="sub" href="#decoding-1">API</a>
+<a class="sub" href="#decoding-2">Incremental Input</a>
+<a class="sub" href="#decoding-3">Output Formats</a>
+<a href="#encoding">Encoding</a>
+<a href="#compatibility">Compatibility</a>
+</details></aside>
+  <article>
+    <h1>Reference Guide</h1>
+    <p>Examples and options from the <a href="https://github.com/ydah/jxl-ruby#readme">jxl README on main</a>. Check the <a href="https://rubygems.org/gems/jxl">published version</a> for release availability.</p>
+<h2 id="quick-start">Quick Start</h2>
+<p>Decode a JPEG XL image and write it as PNG:</p>
+<pre><code class="language-ruby">require &quot;jxl&quot;
+
+image = JXL.decode(File.binread(&quot;input.jxl&quot;))
+File.binwrite(&quot;output.png&quot;, JXL::IO::PNG.dump(image))
+</code></pre>
+<p>Encode an image as a lossless Modular codestream:</p>
+<pre><code class="language-ruby">encoded = JXL.encode(image, bits_per_sample: 8)
+File.binwrite(&quot;output.jxl&quot;, encoded)
+</code></pre>
+<p>The command-line tools provide the same basic workflow:</p>
+<pre><code class="language-bash">djxl input.jxl output.png
+cjxl input.png output.jxl
+jxlinfo input.jxl
+</code></pre>
+<h2 id="decoding">Decoding</h2>
+<h3 id="decoding-1">API</h3>
+<pre><code class="language-ruby">image = JXL.decode(
+  File.binread(&quot;input.jxl&quot;),
+  color_space: :srgb,
+  max_pixels: 100_000_000,
+  max_memory: 2 &lt;&lt; 30
+)
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Default</th>
+<th>Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>pixel_format</code></td>
+<td><code>:native</code></td>
+<td>Validates <code>:native</code>, <code>:rgba8</code>, <code>:rgba16</code>, or <code>:float32</code> compatibility</td>
+</tr>
+<tr>
+<td><code>color_space</code></td>
+<td><code>:original</code></td>
+<td>Returns <code>:original</code>, <code>:srgb</code>, or <code>:linear_srgb</code> colour values</td>
+</tr>
+<tr>
+<td><code>desired_scale</code></td>
+<td><code>1</code></td>
+<td>Downsamples the returned image by <code>1</code>, <code>2</code>, <code>4</code>, or <code>8</code></td>
+</tr>
+<tr>
+<td><code>max_pixels</code></td>
+<td><code>100_000_000</code></td>
+<td>Rejects images exceeding the pixel limit</td>
+</tr>
+<tr>
+<td><code>max_memory</code></td>
+<td><code>2 GiB</code></td>
+<td>Rejects input whose decoded-memory estimate exceeds the limit</td>
+</tr>
+<tr>
+<td><code>strict</code></td>
+<td><code>true</code></td>
+<td>Rejects non-finite decoded samples when enabled</td>
+</tr>
+<tr>
+<td><code>apply_orientation</code></td>
+<td><code>true</code></td>
+<td>Applies the image orientation to decoded pixels</td>
+</tr>
+<tr>
+<td><code>render_spot_colors</code></td>
+<td><code>true</code></td>
+<td>Composites spot-colour channels into the colour image</td>
+</tr>
+</tbody>
+</table>
+<p>Read metadata without decoding pixels:</p>
+<pre><code class="language-ruby">info = JXL.info(File.binread(&quot;input.jxl&quot;))
+puts &quot;#{info.width}x#{info.height}&quot;
+</code></pre>
+<p>Access native planes, extra channels, animation frames, or packed pixels from the decoded image:</p>
+<pre><code class="language-ruby">image.channels
+image.extra_channels
+image.frames
+image.to_rgba8
+image.to_rgba16
+image.to_float
+</code></pre>
+<h3 id="decoding-2">Incremental Input</h3>
+<p><code>JXL::Decoder</code> accepts compressed input in chunks and emits subscribed events:</p>
+<pre><code class="language-ruby">decoder = JXL::Decoder.new.subscribe(:basic_info, :frame, :full_image)
+
+File.open(&quot;input.jxl&quot;, &quot;rb&quot;) do |file|
+  decoder.feed(chunk) while (chunk = file.read(65_536))
+end
+
+decoder.finish
+
+while (event = decoder.next_event)
+  puts event.type
+end
+</code></pre>
+<p>The event decoder can expose metadata before the complete input arrives, but currently buffers the full compressed
+image before emitting frame pixels.</p>
+<h3 id="decoding-3">Output Formats</h3>
+<table>
+<thead>
+<tr>
+<th>Format</th>
+<th>Writer</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PNG</td>
+<td><code>JXL::IO::PNG</code></td>
+<td>8-bit output with ICC profile</td>
+</tr>
+<tr>
+<td>PPM/PGM</td>
+<td><code>JXL::IO::PPM</code></td>
+<td>Binary RGB or grayscale</td>
+</tr>
+<tr>
+<td>PAM</td>
+<td><code>JXL::IO::PAM</code></td>
+<td>Supports alpha</td>
+</tr>
+<tr>
+<td>PFM</td>
+<td><code>JXL::IO::PFM</code></td>
+<td>Floating-point RGB or grayscale</td>
+</tr>
+<tr>
+<td>PGX</td>
+<td><code>JXL::IO::PGX</code></td>
+<td>Big-endian grayscale</td>
+</tr>
+<tr>
+<td>NPY</td>
+<td><code>JXL::IO::NPY</code></td>
+<td>Floating-point, multi-frame capable</td>
+</tr>
+</tbody>
+</table>
+<h2 id="encoding">Encoding</h2>
+<p>The encoder writes lossless RGB Modular codestreams using RCT6, a Gradient predictor, and prefix entropy coding.</p>
+<pre><code class="language-ruby">bytes = JXL.encode(image, bits_per_sample: 8)
+</code></pre>
+<p>The <code>cjxl</code> command accepts binary PPM/PGM and non-interlaced 8-bit PNG input:</p>
+<pre><code class="language-bash">cjxl input.png output.jxl
+</code></pre>
+<p>Encoded output round-trips through both this gem and libjxl. Lossy VarDCT encoding and JPEG recompression are not
+part of the version 1.0 encoder.</p>
+<h2 id="compatibility">Compatibility</h2>
+<p>Version 1.0 passes all 23 cases in the current upstream Level 5 conformance manifest in lax pixel mode. The 20
+mandatory cases that do not require optional JPEG bitstream reconstruction also pass the official strict checks,
+including metadata and original ICC validation.</p>
+<p>The following optional features are not currently implemented:</p>
+<ul>
+<li>JPEG bitstream reconstruction from <code>jbrd</code></li>
+<li>Brotli-compressed <code>brob</code> metadata</li>
+<li>Preview rendering</li>
+</ul>
+<p><code>strict: false</code> only replaces non-finite decoded samples. Structural corruption continues to raise <code>JXL::Error</code>.</p>
+  </article>
+</main>
+<footer>
+  <a href="https://rubygems.org/gems/jxl">RubyGems</a>
+  <a href="https://github.com/ydah/jxl-ruby#readme">README</a>
+  <a href="https://github.com/ydah/jxl-ruby/issues">Issues</a>
+</footer>
+</body>
+</html>

@@ -1,4 +1,7 @@
-<h1 align="center">jxl</h1>
+<h1 align="center">
+  <a href="https://ydah.github.io/jxl-ruby/"><img src="docs/gem.svg" width="80" alt=""></a><br>
+  jxl
+</h1>
 
 <p align="center">
   <strong>A Pure Ruby JPEG XL decoder and lossless Modular encoder</strong>
@@ -6,26 +9,12 @@
 
 <p align="center">
   <a href="https://rubygems.org/gems/jxl"><img src="https://img.shields.io/gem/v/jxl?style=flat-square&amp;label=gem&amp;color=319e8c&amp;logo=rubygems&amp;logoColor=white" alt="RubyGems version"></a>
-  <a href="https://rubygems.org/gems/jxl"><img src="https://img.shields.io/gem/dt/jxl?style=flat-square&amp;label=downloads&amp;color=4d69af" alt="Total RubyGems downloads"></a>
   <a href="jxl.gemspec"><img src="https://img.shields.io/badge/Ruby-3.2%2B-cc342d?style=flat-square&amp;logo=ruby&amp;logoColor=white" alt="Ruby &gt;= 3.2.0"></a>
   <a href="https://github.com/ydah/jxl-ruby/actions/workflows/main.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydah/jxl-ruby/main.yml?style=flat-square&amp;branch=main&amp;label=CI" alt="CI status"></a>
-  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/license-MIT-356aa0?style=flat-square" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ydah/jxl-ruby/actions/workflows/codeql.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydah/jxl-ruby/codeql.yml?style=flat-square&amp;branch=main&amp;label=CodeQL" alt="CodeQL status"></a>
-  <a href="https://github.com/ydah/jxl-ruby/actions/workflows/zizmor.yml"><img src="https://img.shields.io/github/actions/workflow/status/ydah/jxl-ruby/zizmor.yml?style=flat-square&amp;branch=main&amp;label=zizmor" alt="zizmor status"></a>
-  <a href="https://github.com/ydah/jxl-ruby/issues"><img src="https://img.shields.io/github/issues/ydah/jxl-ruby?style=flat-square&amp;label=issues" alt="Open issues"></a>
-  <img src="https://img.shields.io/badge/native%20extensions-none-319e8c.svg" alt="No Native Extensions">
-</p>
-
-<p align="center">
-  <a href="#features">Features</a> ·
-  <a href="#installation">Installation</a> ·
-  <a href="#quick-start">Quick Start</a> ·
-  <a href="#decoding">Decoding</a> ·
-  <a href="#encoding">Encoding</a> ·
-  <a href="#development">Development</a>
+  <a href="https://ydah.github.io/jxl-ruby/">Website</a> · <a href="https://ydah.github.io/jxl-ruby/reference/">Reference Guide</a> · <a href="#features">Features</a> · <a href="#installation">Installation</a> · <a href="#quick-start">Quick Start</a>
 </p>
 
 ---
