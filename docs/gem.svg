@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80">
-  <title>jxl</title>
-  <path fill="#21a687" d="M22 4h36l19 23-6 33-31 18L9 60 3 27Z"/>
-  <path fill="#3bd892" d="M3 27 22 4h36l19 23-37-12Z"/>
-  <path fill="#187b77" d="M9 60 3 27l15 28 22 23Z"/>
-  <path fill="#29d196" d="m71 60 6-33-15 28-22 23Z"/>
-  <path d="M23 28h34v25H23z M24 48l10-11 9 10 5-5 8 9 M47 34h1" fill="none" stroke="white" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="100" height="100" stroke-linecap="round" stroke-linejoin="round">
+  <title>jxl — A folded photograph in the shape of an X</title>
+  <path fill="#E93982" d="M6 12H36L94 88H63Z"/>
+  <path fill="#FF9B34" d="M6 88 64 12H94L36 88Z"/>
+  <path fill="#4F4CD9" d="M6 88 35 50 50 70 36 88Z"/>
+  <path fill="#07AFB6" d="M50 30 64 12H94L65 50Z"/>
+  <ellipse fill="#FFFFFF" cx="70" cy="24" rx="5" ry="5"/>
 </svg>
